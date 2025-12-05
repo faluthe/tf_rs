@@ -1,5 +1,7 @@
 use std::{ffi::c_void, ops::Deref, ptr};
 
+use log::info;
+
 use crate::{
     interfaces::Interfaces,
     offset_get,
@@ -154,6 +156,22 @@ impl Player {
     pub fn observer_target(&self) -> Option<Entity> {
         let index = self.observer_target_() & 0xFFF;
         Interfaces::entity_list().get_client_entity::<Entity>(index)
+    }
+
+    pub fn glow_enabled(&self) -> bool {
+        unsafe {
+            let p = (self.this as *const u8).add(0x11D5 as usize) as *const i32;
+            info!("Glow enabled ptr: {:p}", p);
+            ptr::read(p) != 0
+        }
+    }
+
+    pub fn set_glow_enabled(&self, enabled: bool) {
+        unsafe {
+            let p = (self.this as *const u8).add(0x11D5 as usize) as *mut i32;
+            info!("Glow enabled ptr: {:p}", p);
+            ptr::write(p, if enabled { 1 } else { 0 });
+        }
     }
 }
 
