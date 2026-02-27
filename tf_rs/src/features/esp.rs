@@ -150,7 +150,116 @@ fn draw_projectile_pred(
     }
 }
 
+fn predict_landing(localplayer: &Player, max_time: f32) -> Option<Vec3> {
+    let feet = localplayer.origin();
+    let vel = localplayer.velocity();
+
+    let t_apex = (vel.z / 800.0).clamp(0.0, max_time);
+    let apex = Vec3 {
+        x: feet.x + vel.x * t_apex,
+        y: feet.y + vel.y * t_apex,
+        z: feet.z + vel.z * t_apex - 0.5 * 800.0 * t_apex * t_apex,
+    };
+
+    let down = Vec3 { x: apex.x, y: apex.y, z: apex.z - 4096.0 };
+    let trace = Interfaces::engine_trace().trace_ray(&apex, &down, 0x4200400b, Some(localplayer));
+    if trace.fraction >= 1.0 {
+        return None;
+    }
+
+    let ground_z = trace.end_pos.z;
+
+    // Solve: ground_z = feet.z + vel.z*t - 400*t^2
+    // => 400t^2 - vel.z*t + (ground_z - feet.z) = 0
+    let a = 400.0_f32;
+    let b = -vel.z;
+    let c = ground_z - feet.z;
+    let disc = b * b - 4.0 * a * c;
+    if disc < 0.0 {
+        return None;
+    }
+
+    let sqrt_disc = disc.sqrt();
+    let t1 = (-b + sqrt_disc) / (2.0 * a);
+    let t2 = (-b - sqrt_disc) / (2.0 * a);
+
+    let t = [t1, t2]
+        .into_iter()
+        .filter(|&t| t > 0.0 && t <= max_time)
+        .reduce(f32::min)?;
+
+    Some(Vec3 {
+        x: feet.x + vel.x * t,
+        y: feet.y + vel.y * t,
+        z: ground_z,
+    })
+}
+
+fn draw_self_predict(localplayer: &Player, surface: &Surface, config: &Config) {
+    if !config.jump.self_predict_line && !config.jump.self_predict_square {
+        return;
+    }
+
+    if localplayer.is_on_ground() {
+        return;
+    }
+
+    let debug_overlay = Interfaces::debug_overlay();
+
+    let mut origin = localplayer.origin();
+    origin.z += 15.0;
+
+    let Some(origin_2d) = debug_overlay.screen_position(&origin) else {
+        return;
+    };
+
+    let velocity = localplayer.velocity();
+    let step_time = 0.01_f32;
+    let pred_time = config.jump.self_predict_time.max(0.1);
+    let max_steps = (pred_time / step_time).ceil() as i32;
+    let mut prev_x = origin_2d.x as i32;
+    let mut prev_y = origin_2d.y as i32;
+
+    surface.draw_set_color(255, 255, 255, 255);
+
+    if config.jump.self_predict_line {
+        for step in 0..max_steps {
+            let t = step as f32 * step_time;
+            let pred_pos = Vec3 {
+                x: origin.x + velocity.x * t,
+                y: origin.y + velocity.y * t,
+                z: origin.z + velocity.z * t - 0.5 * 800.0 * t * t,
+            };
+
+            let Some(pred_2d) = debug_overlay.screen_position(&pred_pos) else {
+                continue;
+            };
+
+            let x = pred_2d.x as i32;
+            let y = pred_2d.y as i32;
+
+            surface.draw_line(prev_x, prev_y, x, y);
+
+            prev_x = x;
+            prev_y = y;
+        }
+    }
+
+    if config.jump.self_predict_square {
+        if let Some(land_pos) = predict_landing(localplayer, pred_time) {
+            if let Some(land_2d) = debug_overlay.screen_position(&land_pos) {
+                let x = land_2d.x as i32;
+                let y = land_2d.y as i32;
+                const SZ: i32 = 10;
+                surface.draw_outlined_rect(x - SZ, y - SZ, x + SZ, y + SZ);
+            }
+        }
+    }
+}
+
 pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
+    draw_self_predict(localplayer, surface, config);
+
     if !config.esp.master {
         return;
     }

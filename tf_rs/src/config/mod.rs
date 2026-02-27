@@ -27,6 +27,7 @@ struct_with_serialize! {
         pub aimbot: AimbotConfig,
         pub thirdperson: KeyConfig,
         pub spectator_list: bool,
+        pub jump: JumpConfig,
     }
 }
 
@@ -82,6 +83,15 @@ struct_with_serialize! {
         pub use_key: bool,
         pub is_mouse_button: bool,
         pub code: u32,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Default)]
+    pub struct JumpConfig {
+        pub self_predict_line: bool,
+        pub self_predict_square: bool,
+        pub self_predict_time: f32,
     }
 }
 

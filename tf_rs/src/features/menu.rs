@@ -21,6 +21,7 @@ enum MenuTab {
     Aimbot,
     ESP,
     Misc,
+    Jump,
     Config,
 }
 
@@ -37,16 +38,18 @@ pub fn draw(nk: &Nuklear) {
     ) {
         let mut config = Config::write();
 
-        nk.row_dynamic(30.0, 4);
+        nk.row_dynamic(30.0, 5);
         tab_button(nk, "Aimbot", MenuTab::Aimbot);
         tab_button(nk, "ESP", MenuTab::ESP);
         tab_button(nk, "Misc", MenuTab::Misc);
+        tab_button(nk, "Jump", MenuTab::Jump);
         tab_button(nk, "Config", MenuTab::Config);
 
         match unsafe { TAB } {
             MenuTab::Aimbot => aimbot_tab(nk, &mut config),
             MenuTab::ESP => esp_tab(nk, &mut config),
             MenuTab::Misc => misc_tab(nk, &mut config),
+            MenuTab::Jump => jump_tab(nk, &mut config),
             MenuTab::Config => config_tab(nk, &mut config),
         }
     }
@@ -216,6 +219,24 @@ fn misc_tab(nk: &Nuklear, config: &mut Config) {
         if nk.button_label(label.as_str()) {
             g.thirdperson_key_editing = !g.thirdperson_key_editing;
         }
+    }
+}
+
+fn jump_tab(nk: &Nuklear, config: &mut Config) {
+    nk.row_dynamic(30.0, 2)
+        .checkbox("Predict line", &mut config.jump.self_predict_line)
+        .checkbox(
+            "Predict landing square",
+            &mut config.jump.self_predict_square,
+        );
+
+    if config.jump.self_predict_line || config.jump.self_predict_square {
+        nk.row_dynamic(30.0, 2)
+            .label(
+                format!("Predict time: {:.1}s", config.jump.self_predict_time),
+                TextAlignment::LEFT,
+            )
+            .slider_float(0.1, &mut config.jump.self_predict_time, 25.0, 0.1);
     }
 }
 
