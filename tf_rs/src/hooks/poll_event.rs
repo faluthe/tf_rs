@@ -23,6 +23,10 @@ pub extern "C" fn hk_poll_event(event: *mut c_void) -> i32 {
             &mut globals.thirdperson_key_editing,
             &mut config.thirdperson,
         );
+        handle_key_edit(
+            &mut globals.landing_shoot_key_editing,
+            &mut config.jump.landing_shoot_key,
+        );
 
         Nuklear::capture_input(event);
         return rc;
@@ -33,6 +37,10 @@ pub extern "C" fn hk_poll_event(event: *mut c_void) -> i32 {
             Nuklear::is_input_pressed(config.aimbot.key.code, config.aimbot.key.is_mouse_button);
         globals.thirdperson_pressed =
             Nuklear::is_input_pressed(config.thirdperson.code, config.thirdperson.is_mouse_button);
+        globals.landing_shoot_key_down = Nuklear::is_input_pressed(
+            config.jump.landing_shoot_key.code,
+            config.jump.landing_shoot_key.is_mouse_button,
+        );
     }
 
     rc

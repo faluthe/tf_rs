@@ -216,6 +216,7 @@ fn misc_tab(nk: &Nuklear, config: &mut Config) {
             format!("Thirdperson key: {}", config.thirdperson.code as u32)
         };
 
+        nk.row_dynamic(30.0, 1);
         if nk.button_label(label.as_str()) {
             g.thirdperson_key_editing = !g.thirdperson_key_editing;
         }
@@ -237,6 +238,43 @@ fn jump_tab(nk: &Nuklear, config: &mut Config) {
                 TextAlignment::LEFT,
             )
             .slider_float(0.1, &mut config.jump.self_predict_time, 25.0, 0.1);
+    }
+
+    nk.row_dynamic(30.0, 2)
+        .checkbox("Landing shoot", &mut config.jump.landing_shoot)
+        .checkbox("Use key", &mut config.jump.landing_shoot_key.use_key);
+
+    if config.jump.landing_shoot {
+        nk.row_dynamic(30.0, 1)
+            .checkbox("Override pitch", &mut config.jump.landing_shoot_use_pitch);
+
+        if config.jump.landing_shoot_use_pitch {
+            nk.row_dynamic(30.0, 2)
+                .label(
+                    format!("Shoot pitch: {:.1}", config.jump.landing_shoot_pitch),
+                    TextAlignment::LEFT,
+                )
+                .slider_float(-90.0, &mut config.jump.landing_shoot_pitch, 90.0, 1.0);
+        }
+    }
+
+    if config.jump.landing_shoot && config.jump.landing_shoot_key.use_key {
+        let mut g = Globals::write();
+        let label = if g.landing_shoot_key_editing {
+            "Press a key...".to_string()
+        } else if config.jump.landing_shoot_key.is_mouse_button {
+            format!(
+                "Landing shoot key: Mouse {}",
+                config.jump.landing_shoot_key.code
+            )
+        } else {
+            format!("Landing shoot key: {}", config.jump.landing_shoot_key.code)
+        };
+
+        nk.row_dynamic(30.0, 1);
+        if nk.button_label(label.as_str()) {
+            g.landing_shoot_key_editing = !g.landing_shoot_key_editing;
+        }
     }
 }
 

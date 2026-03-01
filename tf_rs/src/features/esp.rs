@@ -150,7 +150,7 @@ fn draw_projectile_pred(
     }
 }
 
-fn predict_landing(localplayer: &Player, max_time: f32) -> Option<Vec3> {
+pub(crate) fn predict_landing(localplayer: &Player, max_time: f32) -> Option<Vec3> {
     let feet = localplayer.origin();
     let vel = localplayer.velocity();
 

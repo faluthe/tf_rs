@@ -87,11 +87,28 @@ struct_with_serialize! {
 }
 
 struct_with_serialize! {
-    #[derive(Default)]
     pub struct JumpConfig {
         pub self_predict_line: bool,
         pub self_predict_square: bool,
         pub self_predict_time: f32,
+        pub landing_shoot: bool,
+        pub landing_shoot_key: KeyConfig,
+        pub landing_shoot_use_pitch: bool,
+        pub landing_shoot_pitch: f32,
+    }
+}
+
+impl Default for JumpConfig {
+    fn default() -> Self {
+        Self {
+            self_predict_line: false,
+            self_predict_square: false,
+            self_predict_time: 0.0,
+            landing_shoot: false,
+            landing_shoot_key: KeyConfig::default(),
+            landing_shoot_use_pitch: false,
+            landing_shoot_pitch: 90.0,
+        }
     }
 }
 

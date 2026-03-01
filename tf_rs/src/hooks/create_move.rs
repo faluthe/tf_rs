@@ -32,10 +32,13 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
 
     let config = Config::read();
 
+    let globals = Globals::read();
+
     movement::bunnyhop(&localplayer, cmd, &config);
+    movement::rocket_jump_shoot(&localplayer, cmd, &config, &globals);
     aimbot::run(&localplayer, cmd, &config);
 
-    let pressed = Globals::read().thirdperson_pressed;
+    let pressed = globals.thirdperson_pressed;
     unsafe {
         if pressed && !LAST_TP {
             TP = if TP == 0 { 1 } else { 0 };
@@ -45,5 +48,9 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
         LAST_TP = pressed;
     }
 
-    if config.aimbot.silent_aim { 0 } else { rc }
+    0
+
+    // rc
+
+    // if config.aimbot.silent_aim { 0 } else { rc }
 }

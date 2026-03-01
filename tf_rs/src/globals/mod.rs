@@ -11,6 +11,8 @@ pub struct Globals {
     pub aimbot_key_editing: bool,
     pub thirdperson_pressed: bool,
     pub thirdperson_key_editing: bool,
+    pub landing_shoot_key_down: bool,
+    pub landing_shoot_key_editing: bool,
 }
 
 #[derive(Default)]
