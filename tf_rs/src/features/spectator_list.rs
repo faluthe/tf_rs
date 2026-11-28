@@ -9,11 +9,9 @@ use crate::{
     types::{Player, rgba},
 };
 
+/// Draw who's spectating us when the list is on, and whether the aimbot should hold off for them.
+/// Spectators count whether or not the list is drawn.
 pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
-    if !config.spectator_list {
-        return false;
-    }
-
     let mut spectators = Vec::new();
     let local = if localplayer.is_dead() {
         localplayer.observer_target()
@@ -26,8 +24,10 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
     };
 
     let mut is_spectated = false;
+    // Off, on, or only for spectators seeing what we see
+    let disable = config.aimbot.disable_when_spectated;
 
-    for i in 1..Interfaces::engine_client().get_max_clients() {
+    for i in 1..=Interfaces::engine_client().get_max_clients() {
         if let Some(player) = Interfaces::entity_list().get_client_entity::<Player>(i) {
             if player.is_dormant() || player.ent == local || !player.is_dead() {
                 continue;
@@ -46,11 +46,11 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
                 2 => ("Freecam", &rgba::WHITE),
                 3 => ("Fixed", &rgba::WHITE),
                 4 => {
-                    is_spectated = config.aimbot.disable_when_spectated == 2;
+                    is_spectated |= disable != 0;
                     ("Firstperson", &rgba::RED)
                 }
                 5 => {
-                    is_spectated = config.aimbot.disable_when_spectated == 1;
+                    is_spectated |= disable == 1;
                     ("Thirdperson", &rgba::WHITE)
                 }
                 6 => ("Point of Interest", &rgba::WHITE),
@@ -69,8 +69,8 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
         }
     }
 
-    if spectators.is_empty() {
-        return false;
+    if !config.spectator_list || spectators.is_empty() {
+        return is_spectated;
     }
 
     let (screen_w, screen_h) = Interfaces::engine_client().get_screen_size();
