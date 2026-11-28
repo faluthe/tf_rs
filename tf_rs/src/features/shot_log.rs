@@ -85,6 +85,11 @@ pub struct TargetDiagnostics {
     /// Stopped looking before the longest flight: 1 when it stayed blocked, 2 when out of reach,
     /// 3 when the first shot that lands was too unlikely to
     pub gave_up: u8,
+    /// What the last blocked shot ran into: -1 none, 0 the world, 1 an enemy player, 2 a
+    /// teammate, 3 something else. How far along its flight, and how far short of its aim.
+    pub block_kind: i8,
+    pub block_along: f32,
+    pub block_gap: f32,
 }
 
 impl TargetDiagnostics {
@@ -163,7 +168,7 @@ const FLIGHT: usize = 7;
 const FILES: [(&str, &str); 8] = [
     (
         "no_shot.csv",
-        "time,target,fov,distance,on_ground,no_sim,waiting,late,bad,blocked,miss,gave_up,can_attack\n",
+        "time,target,fov,distance,on_ground,no_sim,waiting,late,bad,blocked,miss,gave_up,can_attack,block_kind,block_along,block_gap\n",
     ),
     (
         "shots.csv",
@@ -236,7 +241,7 @@ pub fn no_shot(diagnostics: &[TargetDiagnostics], can_attack: bool) {
     state.last_no_shot = now;
     for d in diagnostics {
         state.files[NO_SHOT].push_str(&format!(
-            "{:.2},{},{:.1},{:.0},{},{},{},{},{},{},{},{},{}\n",
+            "{:.2},{},{:.1},{:.0},{},{},{},{},{},{},{},{},{},{},{:.0},{:.0}\n",
             now,
             d.index,
             d.fov,
@@ -250,6 +255,9 @@ pub fn no_shot(diagnostics: &[TargetDiagnostics], can_attack: bool) {
             d.miss,
             d.gave_up,
             can_attack as i32,
+            d.block_kind,
+            d.block_along,
+            d.block_gap,
         ));
     }
 }

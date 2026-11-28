@@ -316,6 +316,7 @@ fn find_target(
             fov: center_fov,
             distance: target.origin().distance_to(&eye),
             on_ground: target.is_on_ground(),
+            block_kind: -1,
             ..Default::default()
         };
         let wait_for = landings
@@ -352,6 +353,7 @@ fn find_target(
             fov: center_fov,
             distance: center.distance_to(&eye),
             on_ground: true,
+            block_kind: -1,
             ..Default::default()
         };
         let wait_for = landings
@@ -742,6 +744,11 @@ impl Search<'_> {
             Solve::Bad => Reject::Bad,
             Solve::Blocked => Reject::Blocked,
         };
+        if let (Reject::Blocked, Some(b)) = (reject, solver.last_block.take()) {
+            diag.block_kind = b.kind as i8;
+            diag.block_along = b.along;
+            diag.block_gap = b.gap;
+        }
         diag.count(reject);
         None
     }
