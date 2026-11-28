@@ -41,6 +41,12 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
     if !Interfaces::engine_client().is_in_game() {
         return rc;
     }
+    // The engine also calls this every frame with a throwaway command (CInput::ExtraMouseSample)
+    // to turn the view smoothly between ticks. Nothing is sent from it, and running the features
+    // on it doubles their cost.
+    if cmd.is_null() || unsafe { (*cmd).command_number } == 0 {
+        return rc;
+    }
 
     // A copy, so no lock is held while calling into the game
     let config = Config::read().clone();
