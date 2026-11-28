@@ -527,7 +527,7 @@ impl Search<'_> {
                     diag.count(Reject::Late);
                     return None;
                 }
-                Solve::Bad => {
+                Solve::Bad | Solve::Blocked => {
                     diag.count(Reject::Bad);
                     return None;
                 }
@@ -600,7 +600,10 @@ impl Search<'_> {
         diag: &mut shot_log::TargetDiagnostics,
     ) -> Option<Shot> {
         let solver = &self.solver;
-        let reject = match solver.solve(point, ticks) {
+        // Straight flights the world surely blocks are turned down before working out which way
+        // the projectile heads, the costliest part
+        let clear = |from: &Vec3| !solver.line_blocked(from, point, target, predicted, tolerance);
+        let reject = match solver.solve_from(point, ticks, clear) {
             Solve::Good(solution) => {
                 let fov = self.cmd.view_angles.fov_to(&solution.angles);
                 let tick = Interfaces::global_vars().interval_per_tick;
@@ -635,6 +638,7 @@ impl Search<'_> {
             }
             Solve::Late => Reject::Late,
             Solve::Bad => Reject::Bad,
+            Solve::Blocked => Reject::Blocked,
         };
         diag.count(reject);
         None

@@ -47,6 +47,8 @@ pub(super) enum Solve {
     Late,
     /// Out of reach
     Bad,
+    /// Turned down by the caller's check from where the projectile starts
+    Blocked,
 }
 
 impl Solver<'_> {
@@ -125,6 +127,16 @@ impl Solver<'_> {
     /// CAimbotProjectile::CalculateAngle, the angles that land on `target` and whether the
     /// projectile gets there within `ticks`
     pub(super) fn solve(&self, target: &Vec3, ticks: i32) -> Solve {
+        self.solve_from(target, ticks, |_| true)
+    }
+
+    /// `solve`, giving up before the costly part unless `clear` passes the projectile's start
+    pub(super) fn solve_from(
+        &self,
+        target: &Vec3,
+        ticks: i32,
+        clear: impl FnOnce(&Vec3) -> bool,
+    ) -> Solve {
         let _solve = scope(Section::Solve);
         let tick = Interfaces::global_vars().interval_per_tick;
         let late = |time: f32| (time / tick) as i32 + 1 > ticks;
@@ -152,6 +164,9 @@ impl Solver<'_> {
         };
         if late(time) {
             return Solve::Late;
+        }
+        if !clear(&pos) {
+            return Solve::Blocked;
         }
         let heading = self.heading(&guess);
         let (yaw, reach_yaw) = self.correct_yaw(&pos, &heading, target, guess.y);
@@ -290,6 +305,47 @@ impl Solver<'_> {
             t = (t + tick).min(time);
         }
         out
+    }
+
+    /// Whether a straight flight from `from` to `point` surely runs into the world first: before
+    /// `predicted`'s box with one, and too far from `point` to splash. One trace, where the full
+    /// check takes three or more, and a little forgiving so it never turns down what that passes.
+    /// Never for arcs, which don't follow the line.
+    pub(super) fn line_blocked(
+        &self,
+        from: &Vec3,
+        point: &Vec3,
+        target: &Entity,
+        predicted: Option<&Hull>,
+        tolerance: f32,
+    ) -> bool {
+        if self.info.gravity != 0.0 {
+            return false;
+        }
+        let h = (self.info.hull - 1.0).max(0.0);
+        let timer = trace();
+        // Without teammates, they only block part of the flight
+        let trace = Interfaces::engine_trace().trace_hull(
+            from,
+            point,
+            &Vec3::new(-h, -h, -h),
+            &Vec3::new(h, h, h),
+            self.mask(0),
+            &self.filter(target),
+        );
+        drop(timer);
+        if !trace.did_hit() {
+            return false;
+        }
+        if self.info.splash && trace.end_pos.distance_to(point) <= tolerance {
+            return false;
+        }
+        let into_box = predicted.is_some_and(|p| {
+            let (mins, maxs) = (p.origin + p.mins, p.origin + p.maxs);
+            helpers::segment_box_entry(from, point, &mins, &maxs, self.info.hull)
+                .is_some_and(|t| t <= trace.fraction)
+        });
+        !into_box
     }
 
     /// Whether `path` hits `target`'s predicted box before the world and not too early.
