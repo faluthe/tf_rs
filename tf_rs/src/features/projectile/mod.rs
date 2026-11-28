@@ -103,8 +103,12 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     };
     if !looking {
         Globals::write().target = None;
-        // Still look for a shot to draw, without aiming or firing it
-        if aim.draw_prediction && aim.draw_aim_point {
+        // Still look for a shot to draw, without aiming or firing it. Only every few commands,
+        // it's as costly as aiming and the drawn spot lasts until the next look.
+        let last = LAST_PREVIEW.load(atomic::Ordering::Relaxed);
+        let due = !(0..PREVIEW_EVERY).contains(&cmd.command_number.wrapping_sub(last));
+        if aim.draw_prediction && aim.draw_aim_point && due {
+            LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
             let (found, _) = timed_search(localplayer, cmd, config, info, false);
             if let Some(found) = found {
                 preview(&found.paths);
@@ -202,6 +206,10 @@ fn timed_search(
 
 /// Seconds a shot that isn't fired stays drawn, long enough to bridge the ticks between searches
 const PREVIEW_TIME: f32 = 0.1;
+/// Commands between searches for a shot that's only drawn, well within `PREVIEW_TIME`
+const PREVIEW_EVERY: i32 = 3;
+/// Command number of the last search for a drawn shot
+static LAST_PREVIEW: atomic::AtomicI32 = atomic::AtomicI32::new(i32::MIN);
 
 /// Mark where the shot in `paths` would land, without firing it
 fn preview(paths: &PredictionPaths) {
@@ -303,7 +311,12 @@ fn find_target(
         diagnostics.push(diag);
     }
 
-    let buildings = helpers::enemy_buildings(localplayer).filter(|_| aim.building_aim);
+    // The scan walks every entity, skip it unless buildings are wanted
+    let buildings = aim
+        .building_aim
+        .then(|| helpers::enemy_buildings(localplayer))
+        .into_iter()
+        .flatten();
     for (index, building) in buildings {
         let center = building.origin() + (building.mins() + building.maxs()) * 0.5;
         let center_fov = cmd
