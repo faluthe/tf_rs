@@ -10,6 +10,9 @@ use crate::{
 
 /// Seconds a shot waits for its projectile to show up before it's taken as never fired
 const SPAWN_WINDOW: f32 = 0.5;
+/// Chance of throwing its target a shot needs for the next to wait for it. One likely to miss
+/// leaves them where the next is aimed.
+const WAIT_CHANCE: f32 = 0.5;
 
 /// An explosive we fired that's still on its way to a target
 struct InFlight {
@@ -22,6 +25,8 @@ struct InFlight {
     projectile: Option<u32>,
     /// Realtime after which it's taken as a miss
     expires: f32,
+    /// How likely it was to land near enough to throw its target when fired
+    chance: f32,
 }
 
 #[derive(Default)]
@@ -126,8 +131,9 @@ pub(super) fn track_in_flight(localplayer: &Player) {
     *known = ours;
 }
 
-/// A shot at `target` landing at server time `land_time`, `flight` seconds from now
-pub(super) fn record(target: i32, land_time: f32, flight: f32) {
+/// A shot at `target` landing at server time `land_time`, `flight` seconds from now, with
+/// `chance` of landing near enough to throw them
+pub(super) fn record(target: i32, land_time: f32, flight: f32, chance: f32) {
     let now = Interfaces::global_vars().realtime;
     TRACKING.lock().unwrap().in_flight.push(InFlight {
         target,
@@ -135,18 +141,19 @@ pub(super) fn record(target: i32, land_time: f32, flight: f32) {
         fired: now,
         projectile: None,
         expires: now + flight + helpers::round_trip() + 0.1,
+        chance,
     });
 }
 
-/// Target and landing time of each of our explosives seen flying. Unconfirmed shots don't count,
-/// several commands in a frame can each look like they fire.
+/// Target and landing time of each of our explosives seen flying that's likely to throw its
+/// target. Unconfirmed shots don't count, several commands in a frame can each look like they fire.
 pub(super) fn landings() -> Vec<(i32, f32)> {
     TRACKING
         .lock()
         .unwrap()
         .in_flight
         .iter()
-        .filter(|f| f.projectile.is_some())
+        .filter(|f| f.projectile.is_some() && f.chance >= WAIT_CHANCE)
         .map(|f| (f.target, f.land_time))
         .collect()
 }

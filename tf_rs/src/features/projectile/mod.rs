@@ -5,6 +5,7 @@
 //! blast would reach them from.
 
 mod arcs;
+mod hitchance;
 mod points;
 mod solver;
 mod track;
@@ -49,6 +50,8 @@ const CLOSING_EXTRA: f32 = 100.0;
 const AIM_REACH: f32 = 48.0;
 /// How old a prediction a target's track record compares against, in seconds
 const RECENT_HORIZON: f32 = 0.25;
+/// Share of the blast radius that still throws a target hard enough to spoil the next prediction
+const KNOCKBACK_REACH: f32 = 0.75;
 
 /// Traces run by the current search, for the perf log
 static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
@@ -138,7 +141,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     });
     let Some(found) = found else {
         if logging {
-            shot_log::no_shot(&diagnostics);
+            shot_log::no_shot(&diagnostics, can_attack);
         }
         // Hold fire until our last shot lands rather than waste one
         if !info.charge && diagnostics.iter().any(|d| d.waiting) {
@@ -166,7 +169,11 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     let s = &found.shot;
     if fires && info.splash && !info.charge {
         let land_time = s.start_time + (s.choke + s.latency_ticks + s.ticks) as f32 * tick;
-        tracking::record(found.index, land_time, found.time);
+        // From when the target was last seen, the sim has been guessing since then
+        let ahead = (s.choke + s.latency_ticks + s.ticks) as f32 * tick;
+        let reach = info.splash_radius * KNOCKBACK_REACH;
+        let chance = hitchance::chance(ahead, s.target_speed, reach);
+        tracking::record(found.index, land_time, found.time, chance);
     }
     // The shot log follows players
     if logging && fires && !found.building {

@@ -160,7 +160,7 @@ const FLIGHT: usize = 7;
 const FILES: [(&str, &str); 8] = [
     (
         "no_shot.csv",
-        "time,target,fov,distance,on_ground,no_sim,waiting,late,bad,blocked,miss,gave_up\n",
+        "time,target,fov,distance,on_ground,no_sim,waiting,late,bad,blocked,miss,gave_up,can_attack\n",
     ),
     (
         "shots.csv",
@@ -222,8 +222,8 @@ pub fn search_time(ms: f32, traces: u32) {
     }
 }
 
-/// The aimbot looked and found nothing
-pub fn no_shot(diagnostics: &[TargetDiagnostics]) {
+/// The aimbot looked and found nothing, `can_attack` when the weapon could have fired
+pub fn no_shot(diagnostics: &[TargetDiagnostics], can_attack: bool) {
     let now = Interfaces::global_vars().realtime;
     let mut state = STATE.lock().unwrap();
     // Every frame would be a lot of rows saying the same thing
@@ -233,7 +233,7 @@ pub fn no_shot(diagnostics: &[TargetDiagnostics]) {
     state.last_no_shot = now;
     for d in diagnostics {
         state.files[NO_SHOT].push_str(&format!(
-            "{:.2},{},{:.1},{:.0},{},{},{},{},{},{},{},{}\n",
+            "{:.2},{},{:.1},{:.0},{},{},{},{},{},{},{},{},{}\n",
             now,
             d.index,
             d.fov,
@@ -246,6 +246,7 @@ pub fn no_shot(diagnostics: &[TargetDiagnostics]) {
             d.blocked,
             d.miss,
             d.gave_up,
+            can_attack as i32,
         ));
     }
 }
