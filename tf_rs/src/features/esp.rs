@@ -11,11 +11,23 @@ use crate::{
 };
 
 static ESP_FONT: OnceLock<u64> = OnceLock::new();
+static HEALTH_FONT: OnceLock<u64> = OnceLock::new();
+
+/// Outlined so it reads over the health bar and whatever is behind it
+const FONTFLAG_OUTLINE: i32 = 0x200;
 
 pub fn esp_font(surface: &Surface) -> u64 {
     *ESP_FONT.get_or_init(|| {
         let font = surface.create_font();
         surface.set_font_glyph_set(font, "DejaVu Sans Mono", 14, 400, 0, 0, 0x0);
+        font
+    })
+}
+
+fn health_font(surface: &Surface) -> u64 {
+    *HEALTH_FONT.get_or_init(|| {
+        let font = surface.create_font();
+        surface.set_font_glyph_set(font, "DejaVu Sans Mono", 12, 700, 0, 0, FONTFLAG_OUTLINE);
         font
     })
 }
@@ -117,9 +129,7 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
                         draw_name(&bbox, name, &name_color, surface);
                     }
 
-                    if cfg.health {
-                        draw_health(&bbox, &player, surface, false);
-                    }
+                    draw_health(&bbox, &player, cfg, surface, false);
 
                     let cc = &config.esp.conds;
 
@@ -273,9 +283,7 @@ fn building_esp(
         draw_name(&bbox, name, color, surface);
     }
 
-    if cfg.health {
-        draw_health(&bbox, entity, surface, true);
-    }
+    draw_health(&bbox, entity, cfg, surface, true);
 
     Some(bbox)
 }
@@ -308,25 +316,37 @@ pub(crate) fn draw_conds(bbox: &BBox, conds: &[(impl AsRef<str>, Color)], surfac
     }
 }
 
-fn draw_health(bbox: &BBox, entity: &Entity, surface: &Surface, horizontal: bool) {
-    draw_health_values(
-        bbox,
-        entity.health(),
-        entity.max_health(),
-        surface,
-        horizontal,
-    );
+fn draw_health(
+    bbox: &BBox,
+    entity: &Entity,
+    cfg: &EntityESPConfig,
+    surface: &Surface,
+    horizontal: bool,
+) {
+    if cfg.health || cfg.health_number {
+        draw_health_values(
+            bbox,
+            entity.health(),
+            entity.max_health(),
+            cfg,
+            surface,
+            horizontal,
+        );
+    }
 }
 
 // TODO: Add overheal + custom positioning
+/// The health bar and number as `cfg` has them, down the right of the box or under it when
+/// `horizontal`
 pub(crate) fn draw_health_values(
     bbox: &BBox,
     health_raw: i32,
     max_health: i32,
+    cfg: &EntityESPConfig,
     surface: &Surface,
     horizontal: bool,
 ) {
-    if max_health <= 0 {
+    if !(cfg.health || cfg.health_number) || max_health <= 0 {
         return;
     }
 
@@ -356,26 +376,59 @@ pub(crate) fn draw_health_values(
         let bar_top = bbox.bottom + 2;
         let bar_bot = bbox.bottom + 5;
 
-        // Background
-        surface.draw_set_color(0, 0, 0, 128);
-        surface.draw_filled_rect(bbox.left, bar_top, bbox.right, bar_bot);
+        if cfg.health {
+            // Background
+            surface.draw_set_color(0, 0, 0, 128);
+            surface.draw_filled_rect(bbox.left, bar_top, bbox.right, bar_bot);
 
-        // Health amount
-        surface.draw_set_color(red, green, 0, 255);
-        surface.draw_filled_rect(bar_left, bar_top + 1, bar_right, bar_bot - 1);
+            // Health amount
+            surface.draw_set_color(red, green, 0, 255);
+            surface.draw_filled_rect(bar_left, bar_top + 1, bar_right, bar_bot - 1);
+        }
+        if cfg.health_number {
+            // Centered on the end of the fill, kept under the box
+            draw_health_number(health_raw, surface, |w, h| {
+                let x = (bar_right - w / 2).clamp(bbox.left, (bbox.right - w).max(bbox.left));
+                (x, (bar_top + bar_bot) / 2 - h / 2)
+            });
+        }
     } else {
         let bar_height = (height as f32 * hp_pct).round().clamp(0.0, height as f32) as i32;
 
         let bg_top = bbox.bottom - height;
-
-        surface.draw_set_color(0, 0, 0, 128);
-        surface.draw_filled_rect(bbox.right + 1, bg_top, bbox.right + 4, bbox.bottom);
-
         let bar_top = bbox.bottom - bar_height;
 
-        surface.draw_set_color(red, green, 0, 255);
-        surface.draw_filled_rect(bbox.right + 2, bar_top, bbox.right + 3, bbox.bottom - 1);
+        if cfg.health {
+            surface.draw_set_color(0, 0, 0, 128);
+            surface.draw_filled_rect(bbox.right + 1, bg_top, bbox.right + 4, bbox.bottom);
+
+            surface.draw_set_color(red, green, 0, 255);
+            surface.draw_filled_rect(bbox.right + 2, bar_top, bbox.right + 3, bbox.bottom - 1);
+        }
+        if cfg.health_number {
+            // Centered on the top of the fill, kept beside the box
+            draw_health_number(health_raw, surface, |w, h| {
+                let y = (bar_top - h / 2).clamp(bbox.top, (bbox.bottom - h).max(bbox.top));
+                (bbox.right + 2 - w / 2, y)
+            });
+        }
     }
+}
+
+/// `health` in the outlined health font, at the top left `place` gives for the text's size
+fn draw_health_number(health: i32, surface: &Surface, place: impl Fn(i32, i32) -> (i32, i32)) {
+    let font = health_font(surface);
+    let text = health.max(0).to_string();
+    let (w, h) = surface.get_text_size(font, &text);
+    let (x, y) = place(w, h);
+    if x < 0 || y < 0 {
+        return;
+    }
+    surface.draw_set_text_font(font);
+    surface.draw_set_text_color(255, 255, 255, 255);
+    surface.draw_set_text_pos(x as u32, y as u32);
+    surface.draw_print_text(&text);
+    surface.draw_set_text_font(esp_font(surface));
 }
 
 /// The paths the projectile aimbot predicted for its last shot, and optionally where a shot along

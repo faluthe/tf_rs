@@ -548,6 +548,8 @@ struct_with_serialize! {
         pub boxes: bool,
         pub names: bool,
         pub health: bool,
+        /// Health as a number over the health bar
+        pub health_number: bool,
         pub conds: bool,
     }
 }
@@ -793,6 +795,6 @@ impl Config {
 
 impl EntityESPConfig {
     pub fn bool(&self) -> bool {
-        self.boxes || self.names || self.health || self.conds
+        self.boxes || self.names || self.health || self.health_number || self.conds
     }
 }

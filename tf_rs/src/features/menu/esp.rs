@@ -78,6 +78,7 @@ fn esp_parts(cfg: &EntityESPConfig) -> Vec<&'static str> {
         (cfg.boxes, "Boxes"),
         (cfg.names, "Names"),
         (cfg.health, "Health bar"),
+        (cfg.health_number, "Health number"),
     ]
     .into_iter()
     .filter_map(|(on, name)| on.then_some(name))
@@ -118,6 +119,7 @@ fn player_esp(
                 ToggleColor::new("Boxes", &mut cfg.boxes, custom_color(boxes, friendly)),
                 ToggleColor::new("Names", &mut cfg.names, custom_color(name_colors, friendly)),
                 ToggleColor::new("Health bar", &mut cfg.health, None),
+                ToggleColor::new("Health number", &mut cfg.health_number, None),
             ]);
         });
     });
@@ -163,6 +165,7 @@ fn building_esp(
                 ToggleColor::new("Boxes", &mut cfg.boxes, None),
                 ToggleColor::new("Names", &mut cfg.names, None),
                 ToggleColor::new("Health bar", &mut cfg.health, None),
+                ToggleColor::new("Health number", &mut cfg.health_number, None),
             ];
             if !colors.use_team_colors {
                 items.extend(

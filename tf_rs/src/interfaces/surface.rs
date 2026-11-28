@@ -125,6 +125,23 @@ impl Surface {
         )
     }
 
+    /// Width and height of `text` drawn in `font`
+    pub fn get_text_size(&self, font: u64, text: &str) -> (i32, i32) {
+        let f = vfunc!(
+            self.vtable,
+            75,
+            extern "C" fn(*mut c_void, u64, *const u32, *mut i32, *mut i32) -> ()
+        );
+        let wide: Vec<u32> = text
+            .encode_utf16()
+            .map(|c| c as u32)
+            .chain(std::iter::once(0))
+            .collect();
+        let (mut w, mut h) = (0, 0);
+        f(self.this, font, wide.as_ptr(), &mut w, &mut h);
+        (w, h)
+    }
+
     pub fn draw_set_color_c(&self, color: &Color) {
         self.draw_set_color(
             color.r as i32,

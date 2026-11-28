@@ -376,9 +376,7 @@ fn overlay(shown: &Shown, subject: Subject, team: Team, surface: &Surface, confi
         let color = esp::esp_color(is_target, friendly, team_color, &config.colors.names);
         esp::draw_name(bbox, &shown.name, &color, surface);
     }
-    if cfg.health {
-        esp::draw_health_values(bbox, shown.health, shown.max_health, surface, false);
-    }
+    esp::draw_health_values(bbox, shown.health, shown.max_health, cfg, surface, false);
     esp::draw_conds(bbox, &labels(subject, config), surface);
 }
 
