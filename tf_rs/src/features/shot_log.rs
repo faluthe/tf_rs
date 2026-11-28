@@ -56,7 +56,7 @@ pub struct Prediction {
     pub drag: f32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct TargetDiagnostics {
     pub index: i32,
     pub fov: f32,
@@ -69,6 +69,8 @@ pub struct TargetDiagnostics {
     pub bad: u32,
     pub blocked: u32,
     pub miss: u32,
+    /// Stopped looking before the longest flight: 1 when it stayed blocked, 2 when out of reach
+    pub gave_up: u8,
 }
 
 impl TargetDiagnostics {
@@ -149,7 +151,7 @@ const FLIGHT: usize = 7;
 const FILES: [(&str, &str); 8] = [
     (
         "no_shot.csv",
-        "time,target,fov,distance,on_ground,no_sim,waiting,late,bad,blocked,miss\n",
+        "time,target,fov,distance,on_ground,no_sim,waiting,late,bad,blocked,miss,gave_up\n",
     ),
     (
         "shots.csv",
@@ -248,7 +250,7 @@ pub fn no_shot(diagnostics: &[TargetDiagnostics]) {
     state.last_no_shot = now;
     for d in diagnostics {
         state.files[NO_SHOT].push_str(&format!(
-            "{:.2},{},{:.1},{:.0},{},{},{},{},{},{},{}\n",
+            "{:.2},{},{:.1},{:.0},{},{},{},{},{},{},{},{}\n",
             now,
             d.index,
             d.fov,
@@ -260,6 +262,7 @@ pub fn no_shot(diagnostics: &[TargetDiagnostics]) {
             d.bad,
             d.blocked,
             d.miss,
+            d.gave_up,
         ));
     }
 }

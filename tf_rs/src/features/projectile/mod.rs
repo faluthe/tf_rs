@@ -39,6 +39,15 @@ const MAX_TARGETS: usize = 3;
 const VIEW_PATH_TIME: f32 = 3.0;
 /// Ticks per target splash is looked for, from the first one the projectile could make it by
 const SPLASH_TICKS: i32 = 12;
+/// Seconds of ticks in a row with every shot blocked before a target is given up on. Something
+/// stays between us, and a shot that only clears it later would be a long one.
+const BLOCKED_GIVE_UP: f32 = 0.3;
+/// How much faster than they're going or could run a target is allowed to come at us, when
+/// working out whether they could still come into reach
+const CLOSING_SCALE: f32 = 1.25;
+const CLOSING_EXTRA: f32 = 100.0;
+/// Furthest an aim point can be from the middle of a target sideways, the box corner plus some
+const AIM_REACH: f32 = 48.0;
 
 /// Traces run by the current search, for the perf log
 static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
@@ -407,6 +416,8 @@ impl Search<'_> {
         let splash_tolerance = info.hull.max(4.0) + 12.0;
         let mut splash_ticks = 0;
         let mut spots = SplashSpots::default();
+        let give_up_ticks = (BLOCKED_GIVE_UP / tick).ceil() as i32;
+        let mut blocked_ticks = 0;
         for ticks in 1..=self.max_ticks {
             let land_time = start_time + (choke + latency_ticks + ticks) as f32 * tick;
             if wait_for.is_some_and(|w| land_time >= w) {
@@ -423,6 +434,7 @@ impl Search<'_> {
                 mins: target.mins(),
                 maxs: target.maxs(),
             };
+            let before = *diag;
             let mut hit = aim_points(target, info, sim.on_ground(), head)
                 .enumerate()
                 .find_map(|(n, offset)| {
@@ -460,6 +472,20 @@ impl Search<'_> {
             }
 
             let Some((shot, point, splash)) = hit else {
+                // Every shot this tick ran into something, and nothing was late or wide
+                let blocked = diag.blocked > before.blocked
+                    && diag.late == before.late
+                    && diag.bad == before.bad
+                    && diag.miss == before.miss;
+                blocked_ticks = if blocked { blocked_ticks + 1 } else { 0 };
+                if blocked_ticks >= give_up_ticks {
+                    diag.gave_up = 1;
+                    return None;
+                }
+                if self.out_of_reach(&origin, &sim.velocity(), target.max_speed(), ticks) {
+                    diag.gave_up = 2;
+                    return None;
+                }
                 continue;
             };
             let mut player_path = sim.path.clone();
@@ -492,6 +518,27 @@ impl Search<'_> {
             });
         }
         None
+    }
+
+    /// Whether a target at `origin` after `ticks`, going at `velocity`, couldn't come into reach
+    /// by the last tick even running straight at us. Only for projectiles that fly straight at a
+    /// steady speed, where the flight time can't be shorter than the distance over the speed.
+    fn out_of_reach(&self, origin: &Vec3, velocity: &Vec3, max_speed: f32, ticks: i32) -> bool {
+        let solver = &self.solver;
+        if solver.info.gravity != 0.0 || solver.info.drag != 0.0 {
+            return false;
+        }
+        let remaining = (self.max_ticks - ticks) as f32 * self.tick;
+        let closing = velocity.length_2d().max(max_speed) * CLOSING_SCALE + CLOSING_EXTRA;
+        // Height is left out, only ever making the distance shorter
+        let distance = (*origin - solver.eye).length_2d() - closing * remaining - AIM_REACH;
+        let slack = if self.use_splash {
+            self.splash_slack
+        } else {
+            0.0
+        };
+        let soonest = distance / solver.speed - solver.offset_time - slack;
+        soonest > self.max_ticks as f32 * self.tick
     }
 
     /// A shot at `building`, which stays where it is. Shots landing at or after `wait_for`

@@ -820,6 +820,11 @@ impl MoveSim {
         self.data.abs_origin
     }
 
+    /// How fast the player is going after the ticks run so far
+    pub fn velocity(&self) -> Vec3 {
+        self.data.velocity
+    }
+
     /// Where the server last got the player to, they only move there when their packets arrive
     pub fn predicted_origin(&self) -> Vec3 {
         self.predicted_origin

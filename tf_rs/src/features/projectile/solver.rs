@@ -28,7 +28,8 @@ pub(super) struct Solver<'a> {
     pub(super) speed: f32,
     /// Angle the launch velocity makes with the view
     ang_fix: Vec3,
-    offset_time: f32,
+    /// Seconds the projectile takes to get from the eye to where it starts
+    pub(super) offset_time: f32,
     /// For projectiles with drag
     arcs: Option<Arc<ArcTable>>,
     /// A wall is close enough to the eye to pull launch points back
