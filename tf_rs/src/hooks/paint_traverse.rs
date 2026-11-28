@@ -2,7 +2,7 @@ use std::ffi::c_void;
 
 use crate::{
     config::Config,
-    features::{esp, pickups, preview},
+    features::{blast_jump, esp, pickups, preview},
     helpers,
     hooks::Hooks,
     interfaces::Interfaces,
@@ -50,6 +50,7 @@ pub extern "C" fn hk_paint_traverse(
         if !localplayer.is_dead() {
             esp::draw_fov(&surface, &config);
             esp::draw_prediction(localplayer, &surface, &config);
+            blast_jump::draw(localplayer, &surface, &config);
         }
     }
 

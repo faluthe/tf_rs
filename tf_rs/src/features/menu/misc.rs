@@ -11,6 +11,7 @@ pub(super) fn misc_tab(nk: &Nuklear, config: &mut Config) {
     nk.section("View", false)
         .row_dynamic(ROW, 1)
         .checkbox("Spectator list", &mut config.spectator_list)
+        .checkbox("Blast jump indicator", &mut config.blast_jump_indicator)
         .checkbox("No zoom", &mut config.no_zoom)
         .checkbox("Remove scope", &mut config.remove_scope)
         .row_dynamic(ROW, 2)

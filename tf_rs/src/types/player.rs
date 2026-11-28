@@ -328,4 +328,7 @@ pub enum Cond {
     Burning = 22,
     Urine = 24,
     MadMilk = 27,
+    /// Set by the server from a blast jump until it sees us land, the same span as the rocket
+    /// and sticky jumper whistle
+    BlastJumping = 81,
 }

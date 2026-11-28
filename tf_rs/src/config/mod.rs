@@ -43,6 +43,7 @@ struct_with_serialize! {
         pub backtrack: BacktrackConfig,
         pub thirdperson: KeyConfig,
         pub spectator_list: bool,
+        pub blast_jump_indicator: bool,
         pub no_zoom: bool,
         pub remove_scope: bool,
         pub colors: ColorsConfig,
