@@ -1,3 +1,5 @@
 [workspace]
 members = ["tf_rs", "inject", "nuklear_sys", "nuklear"]
 resolver = "2"
+[profile.release]
+debug = "line-tables-only"
