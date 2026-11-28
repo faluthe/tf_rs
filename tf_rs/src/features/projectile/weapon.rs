@@ -232,23 +232,26 @@ pub(super) fn fire_pos(eye: &Vec3, angles: &Vec3, info: &ProjectileInfo) -> Vec3
     }
 }
 
-/// Which way the projectile heads when fired along `angles`. Costs a long trace for all but pipes.
-pub(super) fn fire_heading(
-    localplayer: &Player,
-    eye: &Vec3,
-    angles: &Vec3,
-    info: &ProjectileInfo,
-) -> Vec3 {
-    if info.pipes {
-        return *angles;
-    }
-    // Rockets and arrows are angled to meet whatever the crosshair is on
-    let mut end = *eye + angles.angle_vectors().0 * 2000.0;
+/// How far along the view the crosshair meets something, for all but pipes. A long trace.
+pub(super) fn crosshair_distance(localplayer: &Player, eye: &Vec3, angles: &Vec3) -> f32 {
+    const RANGE: f32 = 2000.0;
+    let end = *eye + angles.angle_vectors().0 * RANGE;
     let filter = TraceFilter::ignore_teammates(localplayer);
     let trace = Interfaces::engine_trace().trace(&Ray::init(eye, &end), mask::SOLID, &filter);
     if trace.did_hit() && trace.fraction > 0.1 {
-        end = trace.end_pos;
+        trace.fraction * RANGE
+    } else {
+        RANGE
     }
+}
+
+/// Which way the projectile heads when fired along `angles` with the crosshair `distance` away.
+/// Rockets and arrows are angled to meet whatever the crosshair is on, pipes go straight.
+pub(super) fn fire_heading(eye: &Vec3, angles: &Vec3, info: &ProjectileInfo, distance: f32) -> Vec3 {
+    if info.pipes {
+        return *angles;
+    }
+    let end = *eye + angles.angle_vectors().0 * distance;
     (end - spawn_pos(eye, angles, info)).to_angles()
 }
 

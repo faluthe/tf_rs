@@ -603,11 +603,24 @@ impl Search<'_> {
         // Straight flights the world surely blocks are turned down before working out which way
         // the projectile heads, the costliest part
         let clear = |from: &Vec3| !solver.line_blocked(from, point, target, predicted, tolerance);
-        let reject = match solver.solve_from(point, ticks, clear) {
+        let mut solved = solver.solve_from(point, ticks, clear);
+        let mut launch = None;
+        if let Solve::Good(solution) = &solved {
+            launch = solver.launch(&solution.angles);
+            // Solved for a crosshair distance the launch's own trace says is wrong, again with it
+            if solver.stale(solution) {
+                solved = solver.solve_from(point, ticks, clear);
+                launch = match &solved {
+                    Solve::Good(solution) => solver.launch(&solution.angles),
+                    _ => None,
+                };
+            }
+        }
+        let reject = match solved {
             Solve::Good(solution) => {
                 let fov = self.cmd.view_angles.fov_to(&solution.angles);
                 let tick = Interfaces::global_vars().interval_per_tick;
-                let shot = solver.launch(&solution.angles).ok_or(Reject::Bad).and_then(|launch| {
+                let shot = launch.ok_or(Reject::Bad).and_then(|launch| {
                     let path = match predicted {
                         Some(predicted) => {
                             let mut path = solver.path_from(launch, ticks as f32 * tick);

@@ -1,13 +1,13 @@
 //! Aim angles that land a projectile on a point, and whether its flight gets there
 
-use std::sync::Arc;
+use std::{cell::Cell, sync::Arc};
 
 use super::{
     Reject,
     arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
     profile::{Section, scope},
     trace,
-    weapon::{Clip, ProjectileInfo, fire_heading, fire_pos, launch_velocity},
+    weapon::{Clip, ProjectileInfo, crosshair_distance, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
     helpers,
@@ -33,12 +33,20 @@ pub(super) struct Solver<'a> {
     arcs: Option<Arc<ArcTable>>,
     /// A wall is close enough to the eye to pull launch points back
     near_wall: bool,
+    /// How far the crosshair met something the last time it was traced. Aim angles close together
+    /// nearly always meet the same thing, so solving assumes it again.
+    crosshair: Cell<Option<f32>>,
 }
+
+/// How far apart an assumed and a traced crosshair distance can be before solving again
+const CROSSHAIR_SLACK: f32 = 0.05;
 
 #[derive(Clone, Copy)]
 pub(super) struct Solution {
     pub(super) angles: Vec3,
     pub(super) time: f32,
+    /// The crosshair distance assumed rather than traced to get here
+    assumed: Option<f32>,
 }
 
 pub(super) enum Solve {
@@ -87,6 +95,7 @@ impl Solver<'_> {
             offset_time: (pos - eye).length() / speed,
             arcs,
             near_wall,
+            crosshair: Cell::new(None),
         }
     }
 
@@ -168,7 +177,13 @@ impl Solver<'_> {
         if !clear(&pos) {
             return Solve::Blocked;
         }
-        let heading = self.heading(&guess);
+        let (heading, assumed) = match self.crosshair.get() {
+            Some(distance) if !self.info.pipes => (
+                fire_heading(&self.eye, &guess, &self.info, distance),
+                Some(distance),
+            ),
+            _ => (self.heading(&guess), None),
+        };
         let (yaw, reach_yaw) = self.correct_yaw(&pos, &heading, target, guess.y);
         let pitch = if self.info.gravity != 0.0 {
             // The arc from where it starts, less the tilt its heading already has from the view
@@ -179,6 +194,7 @@ impl Solver<'_> {
         Solve::Good(Solution {
             angles: Vec3::new(pitch, yaw, 0.0),
             time,
+            assumed,
         })
     }
 
@@ -230,8 +246,24 @@ impl Solver<'_> {
 
     /// Which way the projectile fired along `angles` heads
     fn heading(&self, angles: &Vec3) -> Vec3 {
-        let _trace = (!self.info.pipes).then(trace);
-        fire_heading(self.localplayer, &self.eye, angles, &self.info)
+        if self.info.pipes {
+            return *angles;
+        }
+        let distance = {
+            let _trace = trace();
+            crosshair_distance(self.localplayer, &self.eye, angles)
+        };
+        self.crosshair.set(Some(distance));
+        fire_heading(&self.eye, angles, &self.info, distance)
+    }
+
+    /// Whether `solution` assumed a crosshair distance the last trace says is off, so it should
+    /// be solved again now that the trace is known
+    pub(super) fn stale(&self, solution: &Solution) -> bool {
+        let (Some(assumed), Some(traced)) = (solution.assumed, self.crosshair.get()) else {
+            return false;
+        };
+        (assumed - traced).abs() > traced * CROSSHAIR_SLACK
     }
 
     /// Where the projectile fired along `angles` starts, pulled back out of any wall in the way.
