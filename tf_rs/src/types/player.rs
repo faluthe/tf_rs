@@ -272,12 +272,20 @@ impl Player {
         self.player_class() == PlayerClass::Soldier
     }
 
+    /// A cloaked spy that can't be seen. Burning, covered in jarate or milk, or bumping into
+    /// something shows them.
     pub fn is_invisible(&self) -> bool {
-        if self.in_cond(Cond::Burning) || self.in_cond(Cond::MadMilk) || self.in_cond(Cond::Urine) {
+        if self.in_cond(Cond::Burning)
+            || self.in_cond(Cond::MadMilk)
+            || self.in_cond(Cond::Urine)
+            || self.in_cond(Cond::StealthedBlink)
+        {
             return false;
         }
 
-        self.invisibility() > 0.9
+        // The cloak condition is networked, the fade is worked out on our end and also covers
+        // the moment they start uncloaking
+        self.in_cond(Cond::Stealthed) || self.invisibility() > 0.9
     }
 
     pub fn set_thirdperson(&self, enabled: i32) {
@@ -312,7 +320,10 @@ pub enum PlayerClass {
 pub enum Cond {
     Zoomed = 1,
     Disguised = 3,
+    Stealthed = 4,
     Taunting = 7,
+    /// A cloaked spy bumped into something, flickering into view
+    StealthedBlink = 9,
     ShieldCharge = 17,
     Burning = 22,
     Urine = 24,
