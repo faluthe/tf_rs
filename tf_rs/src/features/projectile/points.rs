@@ -16,6 +16,9 @@ use crate::{
 const SPLASH_DIRECTIONS: usize = 32;
 /// Closest splash spots tried per tick
 const SPLASH_CANDIDATES: usize = 6;
+/// How far a target can get from where splash spots were looked for before looking again. The
+/// spots are found this much further out, so those in reach from anywhere closer are among them.
+const SPLASH_RESCAN: f32 = 24.0;
 
 /// Points on a player to aim at, best first, relative to their origin
 pub(super) fn aim_points(
@@ -61,25 +64,64 @@ fn sphere_directions() -> &'static [Vec3] {
     })
 }
 
-/// Spots on surfaces around a target standing at `origin` that a blast would reach them from,
-/// facing `eye` and closest first
-pub(super) fn splash_points(
+/// Splash spots around one target, looked for again only once they've moved a little way
+#[derive(Default)]
+pub(super) struct SplashSpots {
+    /// Center they were looked for around, and each spot's surface point and where to aim
+    scanned: Option<(Vec3, Vec<(Vec3, Vec3)>)>,
+}
+
+impl SplashSpots {
+    /// Spots on surfaces around a target standing at `origin` that a blast would reach them from,
+    /// facing `eye` and closest first
+    pub(super) fn near(
+        &mut self,
+        shooter: &Player,
+        origin: Vec3,
+        target: &Entity,
+        info: &ProjectileInfo,
+        eye: &Vec3,
+    ) -> Vec<Vec3> {
+        let _splash = scope(Section::Splash);
+        let (mins, maxs) = (target.mins(), target.maxs());
+        let center = origin + Vec3::new(0.0, 0.0, (mins.z + maxs.z) / 2.0);
+        // A little short of the full radius, the blast falls off and positions aren't exact
+        let reach = info.splash_radius * 0.9;
+        if self
+            .scanned
+            .as_ref()
+            .is_none_or(|(c, _)| c.distance_to(&center) > SPLASH_RESCAN)
+        {
+            let spots = scan(shooter, center, target, info, eye, reach + SPLASH_RESCAN);
+            self.scanned = Some((center, spots));
+        }
+        let (_, spots) = self.scanned.as_ref().unwrap();
+        let mut near: Vec<(f32, Vec3)> = spots
+            .iter()
+            .map(|(surface, aim)| (surface.distance_to(&center), *aim))
+            .filter(|(d, _)| *d <= reach)
+            .collect();
+        near.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
+        near.into_iter()
+            .take(SPLASH_CANDIDATES)
+            .map(|(_, p)| p)
+            .collect()
+    }
+}
+
+/// Surface points within `reach` of `center` that face `eye`, with where to aim at each
+fn scan(
     shooter: &Player,
-    origin: Vec3,
+    center: Vec3,
     target: &Entity,
     info: &ProjectileInfo,
     eye: &Vec3,
-) -> Vec<Vec3> {
-    let _splash = scope(Section::Splash);
-    let (mins, maxs) = (target.mins(), target.maxs());
-    let center = origin + Vec3::new(0.0, 0.0, (mins.z + maxs.z) / 2.0);
-    // A little short of the full radius, the blast falls off and positions aren't exact
-    let reach = info.splash_radius * 0.9;
+    reach: f32,
+) -> Vec<(Vec3, Vec3)> {
     // Off the surface by the projectile's size so it doesn't clip it on the way in
     let lift = info.hull + 1.0;
     let filter = TraceFilter::simple(shooter, info.group, Some(target));
-
-    let mut points: Vec<(f32, Vec3)> = sphere_directions()
+    sphere_directions()
         .iter()
         .filter_map(|dir| {
             let ray = Ray::init(&center, &(center + *dir * reach));
@@ -91,13 +133,7 @@ pub(super) fn splash_points(
             let normal = trace.plane_normal();
             let point = trace.end_pos + normal * lift;
             // The side of the surface we can hit
-            (normal.dot(&(*eye - point)) > 0.0).then_some((trace.fraction, point))
+            (normal.dot(&(*eye - point)) > 0.0).then_some((trace.end_pos, point))
         })
-        .collect();
-    points.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
-    points
-        .into_iter()
-        .take(SPLASH_CANDIDATES)
-        .map(|(_, p)| p)
         .collect()
 }

@@ -25,7 +25,7 @@ use crate::{
     interfaces::Interfaces,
     types::{Entity, Hull, Player, UserCmd, Vec3, Weapon, user_cmd::Buttons},
 };
-use points::{aim_points, splash_points};
+use points::{SplashSpots, aim_points};
 use profile::{Section, scope};
 use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
@@ -313,10 +313,11 @@ fn find_target(
             .filter(|(t, _)| *t == target.index())
             .map(|(_, land_time)| *land_time)
             .min_by(f32::total_cmp);
-        if let Some(found) = search.target(&target, wait_for, &mut diag)
-            && best.as_ref().is_none_or(|b| found.fov < b.fov)
-        {
+        if let Some(found) = search.target(&target, wait_for, &mut diag) {
+            diagnostics.push(diag);
+            // Nearest the crosshair goes first, the rest aren't worth simulating
             best = Some(found);
+            break;
         }
         diagnostics.push(diag);
     }
@@ -332,7 +333,8 @@ fn find_target(
         let center_fov = cmd
             .view_angles
             .fov_to(&helpers::calculate_angle(&eye, &center));
-        if center_fov > aim.fov as f32 {
+        // Further out than the player shot, it can't be nearer the crosshair
+        if center_fov > aim.fov as f32 || best.as_ref().is_some_and(|b| center_fov > b.fov) {
             continue;
         }
         let mut diag = shot_log::TargetDiagnostics {
@@ -404,6 +406,7 @@ impl Search<'_> {
         let direct_tolerance = info.hull.max(4.0) + 8.0;
         let splash_tolerance = info.hull.max(4.0) + 12.0;
         let mut splash_ticks = 0;
+        let mut spots = SplashSpots::default();
         for ticks in 1..=self.max_ticks {
             let land_time = start_time + (choke + latency_ticks + ticks) as f32 * tick;
             if wait_for.is_some_and(|w| land_time >= w) {
@@ -446,7 +449,8 @@ impl Search<'_> {
                     .is_some_and(|(_, time)| time - self.splash_slack <= ticks as f32 * tick);
                 if in_window {
                     splash_ticks += 1;
-                    hit = splash_points(self.solver.localplayer, origin, target, info, &eye)
+                    hit = spots
+                        .near(self.solver.localplayer, origin, target, info, &eye)
                         .iter()
                         .find_map(|point| {
                             self.attempt(target, point, ticks, splash_tolerance, None, diag)
@@ -537,7 +541,8 @@ impl Search<'_> {
             }
             let eye = self.solver.eye;
             let localplayer = self.solver.localplayer;
-            splash_points(localplayer, origin, building, info, &eye)
+            SplashSpots::default()
+                .near(localplayer, origin, building, info, &eye)
                 .iter()
                 .find_map(|point| {
                     let Solve::Good(solution) = self.solver.solve(point, self.max_ticks) else {
