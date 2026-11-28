@@ -5,7 +5,8 @@ use std::sync::Arc;
 use super::{
     Reject,
     arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
-    count_trace,
+    profile::{Section, scope},
+    trace,
     weapon::{Clip, ProjectileInfo, fire_setup, launch_velocity},
 };
 use crate::{
@@ -124,6 +125,7 @@ impl Solver<'_> {
     /// CAimbotProjectile::CalculateAngle, the angles that land on `target` and whether the
     /// projectile gets there within `ticks`
     pub(super) fn solve(&self, target: &Vec3, ticks: i32) -> Solve {
+        let _solve = scope(Section::Solve);
         let tick = Interfaces::global_vars().interval_per_tick;
         let late = |time: f32| (time / tick) as i32 + 1 > ticks;
 
@@ -221,7 +223,7 @@ impl Solver<'_> {
         } else {
             0.0
         };
-        count_trace();
+        let timer = trace();
         let trace = Interfaces::engine_trace().trace_hull(
             &self.eye,
             &pos,
@@ -230,6 +232,7 @@ impl Solver<'_> {
             mask::SOLID_BRUSH_ONLY,
             &TraceFilter::simple(self.localplayer, group::NONE, None),
         );
+        drop(timer);
         if self.info.clip == Clip::Hull && trace.start_solid {
             return None;
         }
@@ -245,6 +248,7 @@ impl Solver<'_> {
     /// Positions of the projectile fired along `angles`, every tick for `time` seconds. None
     /// when the game wouldn't fire it.
     pub(super) fn path(&self, angles: &Vec3, time: f32) -> Option<Vec<Vec3>> {
+        let _path = scope(Section::Path);
         let tick = Interfaces::global_vars().interval_per_tick;
         let (pos, ang) = self.fire(angles)?;
         let v = launch_velocity(&ang, &self.info);
@@ -288,6 +292,7 @@ impl Solver<'_> {
         tolerance: f32,
         ticks: i32,
     ) -> Result<(), Reject> {
+        let _check = scope(Section::Check);
         let (hull_mins, hull_maxs) = self.hull();
         let (mins, maxs) = (
             predicted.origin + predicted.mins,
@@ -296,7 +301,7 @@ impl Solver<'_> {
         let filter = self.filter(target);
         for (a, b) in self.segments(path.len()) {
             let (from, to) = (path[a], path[b]);
-            count_trace();
+            let timer = trace();
             let trace = Interfaces::engine_trace().trace_hull(
                 &from,
                 &to,
@@ -305,6 +310,7 @@ impl Solver<'_> {
                 self.mask(a),
                 &filter,
             );
+            drop(timer);
             let world = trace.did_hit().then_some(trace.fraction);
             let entry = helpers::segment_box_entry(&from, &to, &mins, &maxs, self.info.hull)
                 .filter(|t| world.is_none_or(|f| *t <= f));
@@ -419,10 +425,11 @@ impl Solver<'_> {
         point: &Vec3,
         tolerance: f32,
     ) -> bool {
+        let _check = scope(Section::Check);
         let (mins, maxs) = self.hull();
         let filter = self.filter(target);
         for (a, b) in self.segments(path.len()) {
-            count_trace();
+            let timer = trace();
             let trace = Interfaces::engine_trace().trace_hull(
                 &path[a],
                 &path[b],
@@ -431,6 +438,7 @@ impl Solver<'_> {
                 self.mask(a),
                 &filter,
             );
+            drop(timer);
             if trace.did_hit() {
                 return trace.end_pos.distance_to(point) <= tolerance;
             }

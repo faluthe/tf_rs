@@ -2,7 +2,11 @@
 
 use std::cmp::Ordering;
 
-use super::{count_trace, weapon::ProjectileInfo};
+use super::{
+    count_trace,
+    profile::{Section, scope},
+    weapon::ProjectileInfo,
+};
 use crate::{
     interfaces::{Interfaces, mask},
     types::{Entity, Player, Ray, TraceFilter, Vec3},
@@ -66,6 +70,7 @@ pub(super) fn splash_points(
     info: &ProjectileInfo,
     eye: &Vec3,
 ) -> Vec<Vec3> {
+    let _splash = scope(Section::Splash);
     let (mins, maxs) = (target.mins(), target.maxs());
     let center = origin + Vec3::new(0.0, 0.0, (mins.z + maxs.z) / 2.0);
     // A little short of the full radius, the blast falls off and positions aren't exact

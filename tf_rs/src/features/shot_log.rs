@@ -8,7 +8,8 @@
 //! - shot_flight.csv: where each shot's projectile really was every update, by ticks since firing
 //! - shot_miss.csv: how close each projectile came to its target and which way it missed, and how
 //!   many ticks earlier or later the target would have had to be for it to come closest
-//! - perf.csv: each second, commands and frames, and how long the aimbot's search took
+//! - perf.csv: each second, commands and frames, how long the aimbot's search took, and the
+//!   average milliseconds and calls per search of each part of it
 //!
 //! Everything is lined up by server time. The shot fires at our tick base, our projectiles and the
 //! target carry the simulation time the server had them at.
@@ -18,7 +19,7 @@ use std::{collections::HashSet, sync::Mutex};
 use once_cell::sync::Lazy;
 
 use crate::{
-    features::projectile::{self, Reject},
+    features::projectile::{self, Reject, profile},
     helpers,
     interfaces::Interfaces,
     types::{Hull, Player, Vec3},
@@ -119,6 +120,8 @@ struct Perf {
     max_ms: f32,
     traces: u32,
     max_traces: u32,
+    aiming: u32,
+    sections: profile::Totals,
 }
 
 #[derive(Default)]
@@ -160,10 +163,8 @@ const FILES: [(&str, &str); 8] = [
         "shot_target.csv",
         "id,late_by,err_xy,err_z,on_ground,predicted_on_ground,min_distance\n",
     ),
-    (
-        "perf.csv",
-        "time,searches,frames,searches_per_frame,fps,avg_ms,max_ms,avg_traces,max_traces\n",
-    ),
+    // Header built from the profiled sections
+    ("perf.csv", ""),
     (
         "shot_miss.csv",
         "id,weapon,local_on_ground,local_speed,local_vz,target_on_ground,flight_time,spawn_k,spawn_err,samples,min_dist,miss_along,miss_side,miss_z,target_speed,best_shift,best_min_dist\n",
@@ -172,8 +173,20 @@ const FILES: [(&str, &str); 8] = [
     ("shot_flight.csv", "id,k,x,y,z\n"),
 ];
 
-/// One search took `ms` and ran `traces` traces, from CreateMove
-pub fn search_time(ms: f32, traces: u32) {
+fn perf_header() -> String {
+    let mut header = String::from(
+        "time,searches,aiming,frames,searches_per_frame,fps,avg_ms,max_ms,avg_traces,max_traces",
+    );
+    for name in profile::NAMES {
+        header.push_str(&format!(",{name}_ms,{name}_n"));
+    }
+    header.push('\n');
+    header
+}
+
+/// One search took `ms` and ran `traces` traces, timed by `sections`, from CreateMove. `aiming`
+/// when it was for a shot rather than only drawing one.
+pub fn search_time(ms: f32, traces: u32, sections: &profile::Totals, aiming: bool) {
     let globals = Interfaces::global_vars();
     let mut state = STATE.lock().unwrap();
     let p = &mut state.perf;
@@ -190,13 +203,20 @@ pub fn search_time(ms: f32, traces: u32) {
     p.max_ms = p.max_ms.max(ms);
     p.traces += traces;
     p.max_traces = p.max_traces.max(traces);
+    p.aiming += aiming as u32;
+    for i in 0..profile::COUNT {
+        p.sections.ns[i] += sections.ns[i];
+        p.sections.calls[i] += sections.calls[i];
+    }
     if globals.realtime - p.start >= 1.0 {
         let p = std::mem::take(&mut state.perf);
         let frames = p.frames.max(1) as f32;
-        state.files[PERF].push_str(&format!(
-            "{:.1},{},{},{:.2},{:.0},{:.2},{:.2},{},{}\n",
+        let searches = p.searches as f32;
+        let mut row = format!(
+            "{:.1},{},{},{},{:.2},{:.0},{:.3},{:.3},{},{}",
             p.start,
             p.searches,
+            p.aiming,
             p.frames,
             p.searches as f32 / frames,
             frames / p.frame_time.max(0.001),
@@ -204,7 +224,16 @@ pub fn search_time(ms: f32, traces: u32) {
             p.max_ms,
             p.traces / p.searches,
             p.max_traces,
-        ));
+        );
+        for i in 0..profile::COUNT {
+            row.push_str(&format!(
+                ",{:.3},{:.1}",
+                p.sections.ns[i] as f32 / 1e6 / searches,
+                p.sections.calls[i] as f32 / searches,
+            ));
+        }
+        row.push('\n');
+        state.files[PERF].push_str(&row);
     }
 }
 
@@ -452,7 +481,12 @@ pub fn observe() {
         drop(state);
         for (i, rows) in files.iter().enumerate() {
             if !rows.is_empty() {
-                helpers::append_csv(FILES[i].0, FILES[i].1, rows);
+                let header = if i == PERF {
+                    perf_header()
+                } else {
+                    FILES[i].1.to_string()
+                };
+                helpers::append_csv(FILES[i].0, &header, rows);
             }
         }
     }
