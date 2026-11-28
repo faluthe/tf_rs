@@ -565,6 +565,8 @@ pub struct MoveSim {
     predicted_sim_time: f32,
     predicted_origin: Vec3,
     choke: i32,
+    /// Movement records the prediction had to go on
+    records: usize,
     /// Origin before each simulated tick
     pub path: Vec<Vec3>,
 }
@@ -599,6 +601,7 @@ impl MoveSim {
             predicted_sim_time: 0.0,
             predicted_origin: Vec3::default(),
             choke,
+            records: h.records.len(),
             path: Vec::new(),
         };
         // Other players' origins are rounded, shrink them so they don't get stuck on walls. Put
@@ -832,6 +835,11 @@ impl MoveSim {
 
     pub fn average_yaw(&self) -> f32 {
         self.average_yaw
+    }
+
+    /// How many of the player's updates were recorded moving, what strafe prediction goes on
+    pub fn records(&self) -> usize {
+        self.records
     }
 
     /// Ticks run to catch up to now when the sim started

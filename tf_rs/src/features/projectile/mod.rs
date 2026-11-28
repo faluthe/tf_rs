@@ -7,6 +7,7 @@
 mod arcs;
 mod points;
 mod solver;
+mod track;
 mod tracking;
 mod weapon;
 
@@ -46,6 +47,8 @@ const CLOSING_SCALE: f32 = 1.25;
 const CLOSING_EXTRA: f32 = 100.0;
 /// Furthest an aim point can be from the middle of a target sideways, the box corner plus some
 const AIM_REACH: f32 = 48.0;
+/// How old a prediction a target's track record compares against, in seconds
+const RECENT_HORIZON: f32 = 0.25;
 
 /// Traces run by the current search, for the perf log
 static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
@@ -381,11 +384,18 @@ impl Search<'_> {
             .then(|| target.head_center())
             .flatten()
             .map(|head| head - target.origin());
+        let start_time = target.simulation_time();
+        let speed = target.velocity().length_2d();
+        let recent = track::recent_error(
+            target.index(),
+            start_time,
+            &target.network_origin(),
+            RECENT_HORIZON,
+        );
         let Some(mut sim) = MoveSim::new(target, None, self.strafe) else {
             diag.no_sim = true;
             return None;
         };
-        let start_time = target.simulation_time();
         let choke = sim.choke();
         // Targets keep moving until the projectile leaves, the sim has already caught up to now
         let latency_ticks = self.latency_ticks;
@@ -399,103 +409,118 @@ impl Search<'_> {
         let mut spots = SplashSpots::default();
         let give_up_ticks = (BLOCKED_GIVE_UP / tick).ceil() as i32;
         let mut blocked_ticks = 0;
-        for ticks in 1..=self.max_ticks {
-            let land_time = start_time + (choke + latency_ticks + ticks) as f32 * tick;
-            if wait_for.is_some_and(|w| land_time >= w) {
-                diag.waiting = true;
-                return None;
-            }
-            sim.run_tick();
-            let origin = sim.predicted_origin();
-            let target_box = Hull {
-                origin,
-                mins: target.mins(),
-                maxs: target.maxs(),
-            };
-            let before = *diag;
-            let mut hit = aim_points(target, info, sim.on_ground(), head)
-                .enumerate()
-                .find_map(|(n, offset)| {
-                    let extra = if n == 0 && info.splash { 8.0 } else { 0.0 };
-                    let point = origin + offset;
-                    self.attempt(
-                        target,
-                        &point,
-                        ticks,
-                        direct_tolerance + extra,
-                        Some(&target_box),
-                        diag,
-                    )
-                    .map(|hit| (hit, point, false))
-                });
-
-            // Splash spots are at most the blast radius closer, so only look once the projectile
-            // could nearly reach the target
-            if hit.is_none() && self.use_splash && splash_ticks < SPLASH_TICKS {
-                let center = origin + Vec3::new(0.0, 0.0, target.maxs().z / 2.0);
-                let in_window = self
-                    .solver
-                    .trajectory(&eye, &center)
-                    .is_some_and(|(_, time)| time - self.splash_slack <= ticks as f32 * tick);
-                if in_window {
-                    splash_ticks += 1;
-                    hit = spots
-                        .near(self.solver.localplayer, origin, target, info, &eye)
-                        .iter()
-                        .find_map(|point| {
-                            self.attempt(target, point, ticks, splash_tolerance, None, diag)
-                                .map(|hit| (hit, *point, true))
-                        });
-                }
-            }
-
-            let Some((shot, point, splash)) = hit else {
-                // Every shot this tick ran into something, and nothing was late or wide
-                let blocked = diag.blocked > before.blocked
-                    && diag.late == before.late
-                    && diag.bad == before.bad
-                    && diag.miss == before.miss;
-                blocked_ticks = if blocked { blocked_ticks + 1 } else { 0 };
-                if blocked_ticks >= give_up_ticks {
-                    diag.gave_up = 1;
+        let mut search = || {
+            for ticks in 1..=self.max_ticks {
+                let land_time = start_time + (choke + latency_ticks + ticks) as f32 * tick;
+                if wait_for.is_some_and(|w| land_time >= w) {
+                    diag.waiting = true;
                     return None;
                 }
-                if self.out_of_reach(&origin, &sim.velocity(), target.max_speed(), ticks) {
-                    diag.gave_up = 2;
-                    return None;
-                }
-                continue;
-            };
-            let mut player_path = sim.path.clone();
-            player_path.push(sim.origin());
-            return Some(Found {
-                index: target.index(),
-                building: false,
-                angles: shot.solution.angles,
-                time: shot.solution.time,
-                fov: shot.fov,
-                paths: PredictionPaths {
-                    player: player_path,
-                    projectile: shot.path,
-                    until: 0.0,
-                },
-                shot: shot_log::Prediction {
-                    target: target.index(),
-                    start_time,
-                    choke,
-                    latency_ticks,
-                    ticks,
+                sim.run_tick();
+                let origin = sim.predicted_origin();
+                let target_box = Hull {
                     origin,
-                    point,
-                    splash,
-                    target_on_ground: sim.on_ground(),
-                    launch: shot.launch,
-                    gravity: info.gravity,
-                    drag: info.drag,
-                },
-            });
-        }
-        None
+                    mins: target.mins(),
+                    maxs: target.maxs(),
+                };
+                let before = *diag;
+                let mut hit = aim_points(target, info, sim.on_ground(), head)
+                    .enumerate()
+                    .find_map(|(n, offset)| {
+                        let extra = if n == 0 && info.splash { 8.0 } else { 0.0 };
+                        let point = origin + offset;
+                        self.attempt(
+                            target,
+                            &point,
+                            ticks,
+                            direct_tolerance + extra,
+                            Some(&target_box),
+                            diag,
+                        )
+                        .map(|hit| (hit, point, false))
+                    });
+
+                // Splash spots are at most the blast radius closer, so only look once the projectile
+                // could nearly reach the target
+                if hit.is_none() && self.use_splash && splash_ticks < SPLASH_TICKS {
+                    let center = origin + Vec3::new(0.0, 0.0, target.maxs().z / 2.0);
+                    let in_window = self
+                        .solver
+                        .trajectory(&eye, &center)
+                        .is_some_and(|(_, time)| time - self.splash_slack <= ticks as f32 * tick);
+                    if in_window {
+                        splash_ticks += 1;
+                        hit = spots
+                            .near(self.solver.localplayer, origin, target, info, &eye)
+                            .iter()
+                            .find_map(|point| {
+                                self.attempt(target, point, ticks, splash_tolerance, None, diag)
+                                    .map(|hit| (hit, *point, true))
+                            });
+                    }
+                }
+
+                let Some((shot, point, splash)) = hit else {
+                    // Every shot this tick ran into something, and nothing was late or wide
+                    let blocked = diag.blocked > before.blocked
+                        && diag.late == before.late
+                        && diag.bad == before.bad
+                        && diag.miss == before.miss;
+                    blocked_ticks = if blocked { blocked_ticks + 1 } else { 0 };
+                    if blocked_ticks >= give_up_ticks {
+                        diag.gave_up = 1;
+                        return None;
+                    }
+                    if self.out_of_reach(&origin, &sim.velocity(), target.max_speed(), ticks) {
+                        diag.gave_up = 2;
+                        return None;
+                    }
+                    continue;
+                };
+                let mut player_path = sim.path.clone();
+                player_path.push(sim.origin());
+                let land = start_time + (choke + latency_ticks + ticks) as f32 * tick;
+                let jump = track::jump(target.index(), start_time, land, &sim.origin());
+                return Some(Found {
+                    index: target.index(),
+                    building: false,
+                    angles: shot.solution.angles,
+                    time: shot.solution.time,
+                    fov: shot.fov,
+                    paths: PredictionPaths {
+                        player: player_path,
+                        projectile: shot.path,
+                        until: 0.0,
+                    },
+                    shot: shot_log::Prediction {
+                        target: target.index(),
+                        start_time,
+                        choke,
+                        latency_ticks,
+                        ticks,
+                        origin,
+                        point,
+                        splash,
+                        target_on_ground: sim.on_ground(),
+                        launch: shot.launch,
+                        gravity: info.gravity,
+                        drag: info.drag,
+                        records: sim.records(),
+                        average_yaw: sim.average_yaw(),
+                        target_speed: speed,
+                        recent_err: recent.map_or(-1.0, |r| r.0),
+                        recent_age: recent.map_or(-1.0, |r| r.1),
+                        jump: jump.unwrap_or(-1.0),
+                    },
+                });
+            }
+            None
+        };
+        let found = search();
+        let mut positions = sim.path.clone();
+        positions.push(sim.origin());
+        track::remember(target.index(), start_time, positions);
+        found
     }
 
     /// Whether a target at `origin` after `ticks`, going at `velocity`, couldn't come into reach
@@ -609,6 +634,13 @@ impl Search<'_> {
                 launch: shot.launch,
                 gravity: info.gravity,
                 drag: info.drag,
+                // Buildings don't move
+                records: 0,
+                average_yaw: 0.0,
+                target_speed: 0.0,
+                recent_err: -1.0,
+                recent_age: -1.0,
+                jump: -1.0,
             },
         })
     }

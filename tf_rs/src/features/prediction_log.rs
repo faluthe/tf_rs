@@ -26,7 +26,7 @@ const SAMPLE_INTERVAL: f32 = 0.3;
 const OFFSETS: i32 = 4;
 static NEXT_ID: AtomicU32 = AtomicU32::new(0);
 const FILE: &str = "prediction.csv";
-const HEADER: &str = "id,variant,player,class,k,err_xy,err_z,best_offset,best_err,start_ground,ground,speed,avg_yaw,choke,delta\n";
+const HEADER: &str = "id,variant,player,class,k,err_xy,err_z,best_offset,best_err,start_ground,ground,speed,avg_yaw,choke,delta,records,recent_err,recent_age\n";
 
 struct Pending {
     id: u32,
@@ -41,6 +41,12 @@ struct Pending {
     average_yaw: f32,
     choke: i32,
     delta: f32,
+    /// Movement records the sim went on
+    records: usize,
+    /// How far the newest earlier prediction of the same kind had the player from where this one
+    /// starts, and how many seconds before it was made. Negative without one.
+    recent_err: f32,
+    recent_age: f32,
     last_seen: f32,
 }
 
@@ -59,7 +65,7 @@ static STATE: Lazy<Mutex<State>> = Lazy::new(|| {
     })
 });
 
-fn simulate(player: &Player, strafe: Strafe) -> Option<(Vec<Vec3>, f32, i32, f32)> {
+fn simulate(player: &Player, strafe: Strafe) -> Option<(Vec<Vec3>, f32, i32, f32, usize)> {
     let mut sim = MoveSim::new(player, None, strafe)?;
     while sim.path.len() < TICKS {
         sim.run_tick();
@@ -71,6 +77,7 @@ fn simulate(player: &Player, strafe: Strafe) -> Option<(Vec<Vec3>, f32, i32, f32
         sim.average_yaw(),
         sim.choke(),
         sim.predicted_delta(),
+        sim.records(),
     ))
 }
 
@@ -109,7 +116,20 @@ pub fn sample(localplayer: &Player, config: &Config) {
             .collect();
 
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let mut push = |variant, positions, average_yaw, choke, delta| {
+        // The newest earlier prediction of each kind against where this update has them
+        let recent = |variant: &str| {
+            let state = STATE.lock().unwrap();
+            let p = state
+                .pending
+                .iter()
+                .filter(|p| p.player == i && p.variant == variant)
+                .max_by(|a, b| a.start_time.total_cmp(&b.start_time))?;
+            let k = ((start_time - p.start_time) / tick).round();
+            let predicted = (k > 0.0).then(|| p.positions.get(k as usize))??;
+            Some((predicted.distance_to(&origin), start_time - p.start_time))
+        };
+        let mut push = |variant, positions, average_yaw, choke, delta, records| {
+            let (recent_err, recent_age) = recent(variant).unwrap_or((-1.0, -1.0));
             new.push(Pending {
                 id,
                 player: i,
@@ -122,18 +142,22 @@ pub fn sample(localplayer: &Player, config: &Config) {
                 average_yaw,
                 choke,
                 delta,
+                records,
+                recent_err,
+                recent_age,
                 last_seen: start_time,
             })
         };
         let (mut choke, mut delta) = (0, tick);
-        if let Some((positions, yaw, c, d)) = full {
-            (choke, delta) = (c, d);
-            push("sim", positions, yaw, c, d);
+        let mut records = 0;
+        if let Some((positions, yaw, c, d, r)) = full {
+            (choke, delta, records) = (c, d, r);
+            push("sim", positions, yaw, c, d, r);
         }
-        if let Some((positions, yaw, c, d)) = plain {
-            push("nostrafe", positions, yaw, c, d);
+        if let Some((positions, yaw, c, d, r)) = plain {
+            push("nostrafe", positions, yaw, c, d, r);
         }
-        push("linear", linear, 0.0, choke, delta);
+        push("linear", linear, 0.0, choke, delta, records);
     }
 
     let mut state = STATE.lock().unwrap();
@@ -180,7 +204,7 @@ pub fn observe() {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap_or((0, 0.0));
         rows.push_str(&format!(
-            "{},{},{},{},{},{:.2},{:.2},{},{:.2},{},{},{:.1},{:.3},{},{:.4}\n",
+            "{},{},{},{},{},{:.2},{:.2},{},{:.2},{},{},{:.1},{:.3},{},{:.4},{},{:.1},{:.3}\n",
             p.id,
             p.variant,
             p.player,
@@ -196,6 +220,9 @@ pub fn observe() {
             p.average_yaw,
             p.choke,
             p.delta,
+            p.records,
+            p.recent_err,
+            p.recent_age,
         ));
         true
     });

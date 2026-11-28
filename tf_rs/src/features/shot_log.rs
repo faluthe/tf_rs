@@ -53,6 +53,18 @@ pub struct Prediction {
     pub launch: (Vec3, Vec3),
     pub gravity: f32,
     pub drag: f32,
+    /// Movement records the target's prediction went on, and the turn per tick it assumed
+    pub records: usize,
+    pub average_yaw: f32,
+    /// How fast the target was going when the prediction started
+    pub target_speed: f32,
+    /// How far a prediction made `recent_age` seconds before had the target from where the update
+    /// it started from put them. Negative without one.
+    pub recent_err: f32,
+    pub recent_age: f32,
+    /// How far the prediction from the update before had the target where the shot lands.
+    /// Negative without one.
+    pub jump: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -152,7 +164,7 @@ const FILES: [(&str, &str); 8] = [
     ),
     (
         "shots.csv",
-        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy\n",
+        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump\n",
     ),
     (
         "shot_projectile.csv",
@@ -254,7 +266,7 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
     let id = state.next_id;
     state.next_id += 1;
     state.files[SHOTS].push_str(&format!(
-        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1}\n",
+        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1}\n",
         id,
         p.target,
         class,
@@ -269,6 +281,12 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
         p.splash as i32,
         p.point.z - p.origin.z,
         (p.point - p.origin).length_2d(),
+        p.records,
+        p.average_yaw,
+        p.target_speed,
+        p.recent_err,
+        p.recent_age,
+        p.jump,
     ));
     let local_velocity = localplayer.velocity();
     let weapon = localplayer

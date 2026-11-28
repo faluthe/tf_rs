@@ -247,7 +247,12 @@ pub(super) fn crosshair_distance(localplayer: &Player, eye: &Vec3, angles: &Vec3
 
 /// Which way the projectile heads when fired along `angles` with the crosshair `distance` away.
 /// Rockets and arrows are angled to meet whatever the crosshair is on, pipes go straight.
-pub(super) fn fire_heading(eye: &Vec3, angles: &Vec3, info: &ProjectileInfo, distance: f32) -> Vec3 {
+pub(super) fn fire_heading(
+    eye: &Vec3,
+    angles: &Vec3,
+    info: &ProjectileInfo,
+    distance: f32,
+) -> Vec3 {
     if info.pipes {
         return *angles;
     }
