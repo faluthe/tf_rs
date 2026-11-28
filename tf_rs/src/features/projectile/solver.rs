@@ -5,8 +5,7 @@ use std::{cell::Cell, sync::Arc};
 use super::{
     Reject,
     arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
-    profile::{Section, scope},
-    trace,
+    count_trace,
     weapon::{Clip, ProjectileInfo, crosshair_distance, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
@@ -147,7 +146,6 @@ impl Solver<'_> {
         ticks: i32,
         clear: impl FnOnce(&Vec3) -> bool,
     ) -> Solve {
-        let _solve = scope(Section::Solve);
         let tick = Interfaces::global_vars().interval_per_tick;
         let late = |time: f32| (time / tick) as i32 + 1 > ticks;
 
@@ -251,7 +249,7 @@ impl Solver<'_> {
             return *angles;
         }
         let distance = {
-            let _trace = trace();
+            count_trace();
             crosshair_distance(self.localplayer, &self.eye, angles)
         };
         self.crosshair.set(Some(distance));
@@ -279,7 +277,7 @@ impl Solver<'_> {
         } else {
             0.0
         };
-        let timer = trace();
+        count_trace();
         let trace = Interfaces::engine_trace().trace_hull(
             &self.eye,
             &pos,
@@ -288,7 +286,6 @@ impl Solver<'_> {
             mask::SOLID_BRUSH_ONLY,
             &TraceFilter::simple(self.localplayer, group::NONE, None),
         );
-        drop(timer);
         if self.info.clip == Clip::Hull && trace.start_solid {
             return None;
         }
@@ -310,7 +307,6 @@ impl Solver<'_> {
 
     /// Positions of the projectile from `launch`, every tick for `time` seconds
     pub(super) fn path_from(&self, (pos, v): (Vec3, Vec3), time: f32) -> Vec<Vec3> {
-        let _path = scope(Section::Path);
         let tick = Interfaces::global_vars().interval_per_tick;
         let mut out = Vec::new();
         if self.info.drag > 0.0 {
@@ -356,7 +352,7 @@ impl Solver<'_> {
             return false;
         }
         let h = (self.info.hull - 1.0).max(0.0);
-        let timer = trace();
+        count_trace();
         // Without teammates, they only block part of the flight
         let trace = Interfaces::engine_trace().trace_hull(
             from,
@@ -366,7 +362,6 @@ impl Solver<'_> {
             self.mask(0),
             &self.filter(target),
         );
-        drop(timer);
         if !trace.did_hit() {
             return false;
         }
@@ -393,7 +388,6 @@ impl Solver<'_> {
         tolerance: f32,
         ticks: i32,
     ) -> Result<(), Reject> {
-        let _check = scope(Section::Check);
         let (hull_mins, hull_maxs) = self.hull();
         let (mins, maxs) = (
             predicted.origin + predicted.mins,
@@ -402,7 +396,7 @@ impl Solver<'_> {
         let filter = self.filter(target);
         for (a, b) in self.segments(path.len()) {
             let (from, to) = (path[a], path[b]);
-            let timer = trace();
+            count_trace();
             let trace = Interfaces::engine_trace().trace_hull(
                 &from,
                 &to,
@@ -411,7 +405,6 @@ impl Solver<'_> {
                 self.mask(a),
                 &filter,
             );
-            drop(timer);
             let world = trace.did_hit().then_some(trace.fraction);
             let entry = helpers::segment_box_entry(&from, &to, &mins, &maxs, self.info.hull)
                 .filter(|t| world.is_none_or(|f| *t <= f));
@@ -526,11 +519,10 @@ impl Solver<'_> {
         point: &Vec3,
         tolerance: f32,
     ) -> bool {
-        let _check = scope(Section::Check);
         let (mins, maxs) = self.hull();
         let filter = self.filter(target);
         for (a, b) in self.segments(path.len()) {
-            let timer = trace();
+            count_trace();
             let trace = Interfaces::engine_trace().trace_hull(
                 &path[a],
                 &path[b],
@@ -539,7 +531,6 @@ impl Solver<'_> {
                 self.mask(a),
                 &filter,
             );
-            drop(timer);
             if trace.did_hit() {
                 return trace.end_pos.distance_to(point) <= tolerance;
             }

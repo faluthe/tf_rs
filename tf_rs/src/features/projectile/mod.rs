@@ -6,7 +6,6 @@
 
 mod arcs;
 mod points;
-pub(crate) mod profile;
 mod solver;
 mod tracking;
 mod weapon;
@@ -26,7 +25,6 @@ use crate::{
     types::{Entity, Hull, Player, UserCmd, Vec3, Weapon, user_cmd::Buttons},
 };
 use points::{SplashSpots, aim_points};
-use profile::{Section, scope};
 use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
@@ -54,13 +52,6 @@ static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
 
 fn count_trace() {
     TRACES.fetch_add(1, atomic::Ordering::Relaxed);
-}
-
-/// Count a trace and time it until dropped
-#[must_use]
-fn trace() -> profile::Scope {
-    count_trace();
-    scope(Section::Trace)
 }
 
 struct Found {
@@ -128,7 +119,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         let due = !(0..PREVIEW_EVERY).contains(&cmd.command_number.wrapping_sub(last));
         if aim.draw_prediction && aim.draw_aim_point && due {
             LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
-            let (found, _) = timed_search(localplayer, cmd, config, info, false);
+            let (found, _) = timed_search(localplayer, cmd, config, info);
             if let Some(found) = found {
                 preview(&found.paths);
             }
@@ -137,7 +128,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
 
     let logging = aim.log_prediction;
-    let (found, diagnostics) = timed_search(localplayer, cmd, config, info, true);
+    let (found, diagnostics) = timed_search(localplayer, cmd, config, info);
     Globals::write().target = found.as_ref().map(|f| Target {
         target_index: f.index,
         should_headshot: info.headshot && !f.building,
@@ -197,28 +188,22 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
 }
 
-/// `find_target`, timed for the perf log while logging. `aiming` when the shot will be taken
-/// rather than only drawn.
+/// `find_target`, timed for the perf log while logging
 fn timed_search(
     localplayer: &Player,
     cmd: &UserCmd,
     config: &Config,
     info: ProjectileInfo,
-    aiming: bool,
 ) -> (Option<Found>, Vec<shot_log::TargetDiagnostics>) {
     if !config.aimbot.log_prediction {
         return find_target(localplayer, cmd, config, info);
     }
     TRACES.store(0, atomic::Ordering::Relaxed);
     let started = std::time::Instant::now();
-    profile::start();
     let result = find_target(localplayer, cmd, config, info);
-    let sections = profile::finish();
     shot_log::search_time(
         started.elapsed().as_secs_f32() * 1000.0,
         TRACES.load(atomic::Ordering::Relaxed),
-        &sections,
-        aiming,
     );
     result
 }
@@ -267,7 +252,6 @@ fn find_target(
     info: ProjectileInfo,
 ) -> (Option<Found>, Vec<shot_log::TargetDiagnostics>) {
     let aim = &config.aimbot;
-    let setup = scope(Section::Setup);
     let tick = Interfaces::global_vars().interval_per_tick;
     let eye = localplayer.eye_pos();
     let max_ticks = ((aim.max_sim_time as f32 / 1000.0).min(info.lifetime) / tick) as i32;
@@ -305,7 +289,6 @@ fn find_target(
         splash_slack: info.splash_radius / solver.speed,
         solver,
     };
-    drop(setup);
 
     let mut best: Option<Found> = None;
     let mut diagnostics = Vec::new();
@@ -398,7 +381,6 @@ impl Search<'_> {
             .then(|| target.head_center())
             .flatten()
             .map(|head| head - target.origin());
-        let catch_up = scope(Section::Sim);
         let Some(mut sim) = MoveSim::new(target, None, self.strafe) else {
             diag.no_sim = true;
             return None;
@@ -410,7 +392,6 @@ impl Search<'_> {
         for _ in 0..latency_ticks {
             sim.run_tick();
         }
-        drop(catch_up);
 
         let direct_tolerance = info.hull.max(4.0) + 8.0;
         let splash_tolerance = info.hull.max(4.0) + 12.0;
@@ -424,10 +405,7 @@ impl Search<'_> {
                 diag.waiting = true;
                 return None;
             }
-            {
-                let _sim = scope(Section::Sim);
-                sim.run_tick();
-            }
+            sim.run_tick();
             let origin = sim.predicted_origin();
             let target_box = Hull {
                 origin,
