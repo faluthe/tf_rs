@@ -216,27 +216,40 @@ fn flip_viewmodels() -> bool {
         .is_some_and(|c| c.float() != 0.0)
 }
 
-/// Where the projectile starts and which way it heads when fired along `angles`
-pub(super) fn fire_setup(
+/// Where the projectile is spawned when fired along `angles`, before the drop
+fn spawn_pos(eye: &Vec3, angles: &Vec3, info: &ProjectileInfo) -> Vec3 {
+    let (forward, right, up) = angles.angle_vectors();
+    *eye + forward * info.offset.x + right * info.offset.y + up * info.offset.z
+}
+
+/// Where the projectile starts when fired along `angles`
+pub(super) fn fire_pos(eye: &Vec3, angles: &Vec3, info: &ProjectileInfo) -> Vec3 {
+    let pos = spawn_pos(eye, angles, info);
+    if info.pipes {
+        pos
+    } else {
+        pos - Vec3::new(0.0, 0.0, info.drop)
+    }
+}
+
+/// Which way the projectile heads when fired along `angles`. Costs a long trace for all but pipes.
+pub(super) fn fire_heading(
     localplayer: &Player,
     eye: &Vec3,
     angles: &Vec3,
     info: &ProjectileInfo,
-) -> (Vec3, Vec3) {
-    let (forward, right, up) = angles.angle_vectors();
-    let pos = *eye + forward * info.offset.x + right * info.offset.y + up * info.offset.z;
+) -> Vec3 {
     if info.pipes {
-        return (pos, *angles);
+        return *angles;
     }
     // Rockets and arrows are angled to meet whatever the crosshair is on
-    let mut end = *eye + forward * 2000.0;
+    let mut end = *eye + angles.angle_vectors().0 * 2000.0;
     let filter = TraceFilter::ignore_teammates(localplayer);
     let trace = Interfaces::engine_trace().trace(&Ray::init(eye, &end), mask::SOLID, &filter);
     if trace.did_hit() && trace.fraction > 0.1 {
         end = trace.end_pos;
     }
-    let angles = (end - pos).to_angles();
-    (pos - Vec3::new(0.0, 0.0, info.drop), angles)
+    (end - spawn_pos(eye, angles, info)).to_angles()
 }
 
 pub(super) fn launch_velocity(angles: &Vec3, info: &ProjectileInfo) -> Vec3 {

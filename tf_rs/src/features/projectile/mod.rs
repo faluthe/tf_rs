@@ -65,6 +65,16 @@ struct Found {
     shot: shot_log::Prediction,
 }
 
+/// A shot that lands where it was aimed
+struct Shot {
+    solution: Solution,
+    path: Vec<Vec3>,
+    /// From the view
+    fov: f32,
+    /// Where the projectile starts and how fast it's going
+    launch: (Vec3, Vec3),
+}
+
 /// Why a shot at a point was turned down
 #[derive(Clone, Copy)]
 pub enum Reject {
@@ -445,7 +455,7 @@ impl Search<'_> {
                 }
             }
 
-            let Some(((solution, path, fov), point, splash)) = hit else {
+            let Some((shot, point, splash)) = hit else {
                 continue;
             };
             let mut player_path = sim.path.clone();
@@ -453,12 +463,12 @@ impl Search<'_> {
             return Some(Found {
                 index: target.index(),
                 building: false,
-                angles: solution.angles,
-                time: solution.time,
-                fov,
+                angles: shot.solution.angles,
+                time: shot.solution.time,
+                fov: shot.fov,
                 paths: PredictionPaths {
                     player: player_path,
-                    projectile: path,
+                    projectile: shot.path,
                     until: 0.0,
                 },
                 shot: shot_log::Prediction {
@@ -471,7 +481,7 @@ impl Search<'_> {
                     point,
                     splash,
                     target_on_ground: sim.on_ground(),
-                    launch: self.solver.launch(&solution.angles).unwrap_or_default(),
+                    launch: shot.launch,
                     gravity: info.gravity,
                     drag: info.drag,
                 },
@@ -538,7 +548,7 @@ impl Search<'_> {
                         .map(|hit| (hit, *point, ticks, true))
                 })
         });
-        let ((solution, path, fov), point, ticks, splash) = hit?;
+        let (shot, point, ticks, splash) = hit?;
 
         let land_time = start_time + (latency_ticks + ticks) as f32 * tick;
         if wait_for.is_some_and(|w| land_time >= w) {
@@ -548,12 +558,12 @@ impl Search<'_> {
         Some(Found {
             index,
             building: true,
-            angles: solution.angles,
-            time: solution.time,
-            fov,
+            angles: shot.solution.angles,
+            time: shot.solution.time,
+            fov: shot.fov,
             paths: PredictionPaths {
                 player: Vec::new(),
-                projectile: path,
+                projectile: shot.path,
                 until: 0.0,
             },
             shot: shot_log::Prediction {
@@ -566,7 +576,7 @@ impl Search<'_> {
                 point,
                 splash,
                 target_on_ground: true,
-                launch: self.solver.launch(&solution.angles).unwrap_or_default(),
+                launch: shot.launch,
                 gravity: info.gravity,
                 drag: info.drag,
             },
@@ -583,29 +593,38 @@ impl Search<'_> {
         tolerance: f32,
         predicted: Option<&Hull>,
         diag: &mut shot_log::TargetDiagnostics,
-    ) -> Option<(Solution, Vec<Vec3>, f32)> {
+    ) -> Option<Shot> {
         let solver = &self.solver;
         let reject = match solver.solve(point, ticks) {
             Solve::Good(solution) => {
                 let fov = self.cmd.view_angles.fov_to(&solution.angles);
                 let tick = Interfaces::global_vars().interval_per_tick;
-                let shot = match predicted {
-                    Some(predicted) => solver
-                        .path(&solution.angles, ticks as f32 * tick)
-                        .ok_or(Reject::Bad)
-                        .and_then(|mut path| {
+                let shot = solver.launch(&solution.angles).ok_or(Reject::Bad).and_then(|launch| {
+                    let path = match predicted {
+                        Some(predicted) => {
+                            let mut path = solver.path_from(launch, ticks as f32 * tick);
                             solver
                                 .hits(&mut path, target, predicted, point, tolerance, ticks)
                                 .map(|()| path)
-                        }),
-                    None => match solver.path(&solution.angles, solution.time) {
-                        None => Err(Reject::Bad),
-                        Some(path) if solver.clear(&path, target, point, tolerance) => Ok(path),
-                        Some(_) => Err(Reject::Blocked),
-                    },
-                };
+                        }
+                        None => {
+                            let path = solver.path_from(launch, solution.time);
+                            if solver.clear(&path, target, point, tolerance) {
+                                Ok(path)
+                            } else {
+                                Err(Reject::Blocked)
+                            }
+                        }
+                    }?;
+                    Ok(Shot {
+                        solution,
+                        path,
+                        fov,
+                        launch,
+                    })
+                });
                 match shot {
-                    Ok(path) => return Some((solution, path, fov)),
+                    Ok(shot) => return Some(shot),
                     Err(reject) => reject,
                 }
             }

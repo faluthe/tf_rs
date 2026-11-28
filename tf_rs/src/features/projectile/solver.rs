@@ -7,7 +7,7 @@ use super::{
     arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
     profile::{Section, scope},
     trace,
-    weapon::{Clip, ProjectileInfo, fire_setup, launch_velocity},
+    weapon::{Clip, ProjectileInfo, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
     helpers,
@@ -58,7 +58,7 @@ impl Solver<'_> {
         max_time: f32,
     ) -> Solver<'a> {
         let v = launch_velocity(&Vec3::default(), &info);
-        let (pos, _) = fire_setup(localplayer, &eye, &Vec3::default(), &info);
+        let pos = fire_pos(&eye, &Vec3::default(), &info);
         let speed = v.length();
         // Nothing to clip launch points against if there are no brushes anywhere they could be
         let near_wall = info.clip != Clip::None && {
@@ -142,8 +142,9 @@ impl Solver<'_> {
             0.0,
         );
 
-        // Again from where the projectile really starts and heads when fired along the guess
-        let Some((pos, heading)) = self.fire(&guess) else {
+        // Again from where the projectile really starts when fired along the guess. Which way it
+        // heads takes a long trace, only worth it if it isn't late from there.
+        let Some(pos) = self.start(&guess) else {
             return Solve::Bad;
         };
         let Some((launch_pitch, time)) = self.trajectory(&pos, target) else {
@@ -152,6 +153,7 @@ impl Solver<'_> {
         if late(time) {
             return Solve::Late;
         }
+        let heading = self.heading(&guess);
         let (yaw, reach_yaw) = self.correct_yaw(&pos, &heading, target, guess.y);
         let pitch = if self.info.gravity != 0.0 {
             // The arc from where it starts, less the tilt its heading already has from the view
@@ -211,12 +213,18 @@ impl Solver<'_> {
         pitch - ((-reach.z).atan2(reach.x).to_degrees() - pitch)
     }
 
-    /// Where the projectile fired along `angles` starts and which way it heads, pulled back out
-    /// of any wall in the way. None when the game wouldn't fire it.
-    fn fire(&self, angles: &Vec3) -> Option<(Vec3, Vec3)> {
-        let (pos, heading) = fire_setup(self.localplayer, &self.eye, angles, &self.info);
+    /// Which way the projectile fired along `angles` heads
+    fn heading(&self, angles: &Vec3) -> Vec3 {
+        let _trace = (!self.info.pipes).then(trace);
+        fire_heading(self.localplayer, &self.eye, angles, &self.info)
+    }
+
+    /// Where the projectile fired along `angles` starts, pulled back out of any wall in the way.
+    /// None when the game wouldn't fire it.
+    fn start(&self, angles: &Vec3) -> Option<Vec3> {
+        let pos = fire_pos(&self.eye, angles, &self.info);
         if !self.near_wall {
-            return Some((pos, heading));
+            return Some(pos);
         }
         let h = if self.info.clip == Clip::Hull {
             8.0
@@ -236,22 +244,26 @@ impl Solver<'_> {
         if self.info.clip == Clip::Hull && trace.start_solid {
             return None;
         }
-        Some((trace.end_pos, heading))
+        Some(trace.end_pos)
     }
 
-    /// Where the projectile fired along `angles` starts and how fast it's going
+    /// Where the projectile fired along `angles` starts and how fast it's going. None when the
+    /// game wouldn't fire it.
     pub(super) fn launch(&self, angles: &Vec3) -> Option<(Vec3, Vec3)> {
-        let (pos, ang) = self.fire(angles)?;
-        Some((pos, launch_velocity(&ang, &self.info)))
+        let pos = self.start(angles)?;
+        Some((pos, launch_velocity(&self.heading(angles), &self.info)))
     }
 
     /// Positions of the projectile fired along `angles`, every tick for `time` seconds. None
     /// when the game wouldn't fire it.
     pub(super) fn path(&self, angles: &Vec3, time: f32) -> Option<Vec<Vec3>> {
+        Some(self.path_from(self.launch(angles)?, time))
+    }
+
+    /// Positions of the projectile from `launch`, every tick for `time` seconds
+    pub(super) fn path_from(&self, (pos, v): (Vec3, Vec3), time: f32) -> Vec<Vec3> {
         let _path = scope(Section::Path);
         let tick = Interfaces::global_vars().interval_per_tick;
-        let (pos, ang) = self.fire(angles)?;
-        let v = launch_velocity(&ang, &self.info);
         let mut out = Vec::new();
         if self.info.drag > 0.0 {
             let (mut pos, mut vel) = (pos, v);
@@ -266,7 +278,7 @@ impl Solver<'_> {
                 out.push(pos);
                 t += dt;
             }
-            return Some(out);
+            return out;
         }
         let mut t = 0.0;
         loop {
@@ -277,7 +289,7 @@ impl Solver<'_> {
             }
             t = (t + tick).min(time);
         }
-        Some(out)
+        out
     }
 
     /// Whether `path` hits `target`'s predicted box before the world and not too early.
