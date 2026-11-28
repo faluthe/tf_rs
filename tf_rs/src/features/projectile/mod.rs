@@ -109,6 +109,9 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     let key_down = Globals::read().aimbot_key_down;
     let charging = info.charge && charge_time(weapon, localplayer.curtime()) > 0.0;
     let can_attack = localplayer.can_attack();
+    // Shots fired by hand are taken whatever their chance, only the key holds out for a likely one
+    let hit_chance = aim.hit_chance as f32 / 100.0;
+    let min_chance = if key && key_down { hit_chance } else { 0.0 };
 
     // Charged weapons fire on release: with the key they charge while it's held and release on a
     // shot, otherwise the shot is aimed as the user releases. Others aim even while the weapon
@@ -129,7 +132,9 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         let due = !(0..PREVIEW_EVERY).contains(&cmd.command_number.wrapping_sub(last));
         if aim.draw_prediction && aim.draw_aim_point && due {
             LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
-            let (found, _) = timed_search(localplayer, cmd, config, info);
+            // Drawn as the key would take it
+            let min_chance = if key { hit_chance } else { 0.0 };
+            let (found, _) = timed_search(localplayer, cmd, config, info, min_chance);
             if let Some(found) = found {
                 preview(&found.paths);
             }
@@ -138,7 +143,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
 
     let logging = aim.log_prediction;
-    let (found, diagnostics) = timed_search(localplayer, cmd, config, info);
+    let (found, diagnostics) = timed_search(localplayer, cmd, config, info, min_chance);
     Globals::write().target = found.as_ref().map(|f| Target {
         target_index: f.index,
         should_headshot: info.headshot && !f.building,
@@ -206,13 +211,14 @@ fn timed_search(
     cmd: &UserCmd,
     config: &Config,
     info: ProjectileInfo,
+    min_chance: f32,
 ) -> (Option<Found>, Vec<shot_log::TargetDiagnostics>) {
     if !config.aimbot.log_prediction {
-        return find_target(localplayer, cmd, config, info);
+        return find_target(localplayer, cmd, config, info, min_chance);
     }
     TRACES.store(0, atomic::Ordering::Relaxed);
     let started = std::time::Instant::now();
-    let result = find_target(localplayer, cmd, config, info);
+    let result = find_target(localplayer, cmd, config, info, min_chance);
     shot_log::search_time(
         started.elapsed().as_secs_f32() * 1000.0,
         TRACES.load(atomic::Ordering::Relaxed),
@@ -262,6 +268,7 @@ fn find_target(
     cmd: &UserCmd,
     config: &Config,
     info: ProjectileInfo,
+    min_chance: f32,
 ) -> (Option<Found>, Vec<shot_log::TargetDiagnostics>) {
     let aim = &config.aimbot;
     let tick = Interfaces::global_vars().interval_per_tick;
@@ -299,7 +306,7 @@ fn find_target(
         max_ticks,
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
-        min_chance: aim.hit_chance as f32 / 100.0,
+        min_chance,
         hit_radius: if info.splash {
             (info.splash_radius * HIT_REACH).max(BODY_RADIUS + info.hull)
         } else {

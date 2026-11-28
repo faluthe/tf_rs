@@ -578,7 +578,7 @@ struct_with_serialize! {
         pub projectile: bool,
         /// How far ahead to simulate targets for projectiles, in milliseconds
         pub max_sim_time: i32,
-        /// Least chance in percent a projectile shot must have to land, 0 takes every shot
+        /// Least chance in percent a projectile shot aimed by the key must have to land, 0 takes every shot
         pub hit_chance: i32,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
