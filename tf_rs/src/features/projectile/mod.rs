@@ -52,6 +52,10 @@ const AIM_REACH: f32 = 48.0;
 const RECENT_HORIZON: f32 = 0.25;
 /// Share of the blast radius that still throws a target hard enough to spoil the next prediction
 const KNOCKBACK_REACH: f32 = 0.75;
+/// Share of the blast radius that still does enough damage to count as a hit
+const HIT_REACH: f32 = 0.6;
+/// Half the width of a player's box, how far off a direct hit can land
+const BODY_RADIUS: f32 = 24.0;
 
 /// Traces run by the current search, for the perf log
 static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
@@ -169,10 +173,8 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     let s = &found.shot;
     if fires && info.splash && !info.charge {
         let land_time = s.start_time + (s.choke + s.latency_ticks + s.ticks) as f32 * tick;
-        // From when the target was last seen, the sim has been guessing since then
-        let ahead = (s.choke + s.latency_ticks + s.ticks) as f32 * tick;
-        let reach = info.splash_radius * KNOCKBACK_REACH;
-        let chance = hitchance::chance(ahead, s.target_speed, reach);
+        let inputs = hitchance::Inputs::of(s, tick);
+        let chance = hitchance::chance(&inputs, info.splash_radius * KNOCKBACK_REACH);
         tracking::record(found.index, land_time, found.time, chance);
     }
     // The shot log follows players
@@ -297,6 +299,12 @@ fn find_target(
         max_ticks,
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
+        min_chance: aim.hit_chance as f32 / 100.0,
+        hit_radius: if info.splash {
+            (info.splash_radius * HIT_REACH).max(BODY_RADIUS + info.hull)
+        } else {
+            BODY_RADIUS + info.hull
+        },
         solver,
     };
 
@@ -373,6 +381,9 @@ struct Search<'a> {
     use_splash: bool,
     /// How much sooner than the target a shot at a spot near them can land
     splash_slack: f32,
+    /// Least chance a shot must have to land within `hit_radius` of the target
+    min_chance: f32,
+    hit_radius: f32,
 }
 
 impl Search<'_> {
@@ -488,6 +499,18 @@ impl Search<'_> {
                 player_path.push(sim.origin());
                 let land = start_time + (choke + latency_ticks + ticks) as f32 * tick;
                 let jump = track::jump(target.index(), start_time, land, &sim.origin());
+                let inputs = hitchance::Inputs {
+                    ahead: (choke + latency_ticks + ticks) as f32 * tick,
+                    track: recent,
+                    turning: sim.average_yaw() != 0.0,
+                    speed,
+                };
+                let chance = hitchance::chance(&inputs, self.hit_radius);
+                // Later ticks only look further ahead, none would be likelier
+                if chance < self.min_chance {
+                    diag.gave_up = 3;
+                    return None;
+                }
                 return Some(Found {
                     index: target.index(),
                     building: false,
@@ -518,6 +541,7 @@ impl Search<'_> {
                         recent_err: recent.map_or(-1.0, |r| r.0),
                         recent_age: recent.map_or(-1.0, |r| r.1),
                         jump: jump.unwrap_or(-1.0),
+                        chance,
                     },
                 });
             }
@@ -648,6 +672,7 @@ impl Search<'_> {
                 recent_err: -1.0,
                 recent_age: -1.0,
                 jump: -1.0,
+                chance: 1.0,
             },
         })
     }

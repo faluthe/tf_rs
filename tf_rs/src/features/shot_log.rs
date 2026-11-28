@@ -65,6 +65,8 @@ pub struct Prediction {
     /// How far the prediction from the update before had the target where the shot lands.
     /// Negative without one.
     pub jump: f32,
+    /// Chance the shot lands
+    pub chance: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -80,7 +82,8 @@ pub struct TargetDiagnostics {
     pub bad: u32,
     pub blocked: u32,
     pub miss: u32,
-    /// Stopped looking before the longest flight: 1 when it stayed blocked, 2 when out of reach
+    /// Stopped looking before the longest flight: 1 when it stayed blocked, 2 when out of reach,
+    /// 3 when the first shot that lands was too unlikely to
     pub gave_up: u8,
 }
 
@@ -164,7 +167,7 @@ const FILES: [(&str, &str); 8] = [
     ),
     (
         "shots.csv",
-        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump\n",
+        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump,chance\n",
     ),
     (
         "shot_projectile.csv",
@@ -267,7 +270,7 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
     let id = state.next_id;
     state.next_id += 1;
     state.files[SHOTS].push_str(&format!(
-        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1}\n",
+        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1},{:.2}\n",
         id,
         p.target,
         class,
@@ -288,6 +291,7 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
         p.recent_err,
         p.recent_age,
         p.jump,
+        p.chance,
     ));
     let local_velocity = localplayer.velocity();
     let weapon = localplayer

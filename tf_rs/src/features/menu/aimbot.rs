@@ -90,6 +90,9 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                 nk.slider_int(100, &mut aim.max_sim_time, 2500, 50);
             },
         );
+        field(nk, &format!("Hit chance ({}%)", aim.hit_chance), |nk| {
+            nk.slider_int(0, &mut aim.hit_chance, 95, 5);
+        });
         nk.row_dynamic(ROW, 1)
             .checkbox("Splash", &mut aim.splash)
             .checkbox("Wait for previous shot", &mut aim.wait_for_shot)

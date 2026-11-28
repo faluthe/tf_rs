@@ -578,6 +578,8 @@ struct_with_serialize! {
         pub projectile: bool,
         /// How far ahead to simulate targets for projectiles, in milliseconds
         pub max_sim_time: i32,
+        /// Least chance in percent a projectile shot must have to land, 0 takes every shot
+        pub hit_chance: i32,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
         /// Hold fire on a target until our explosive already on its way to them lands
@@ -631,6 +633,7 @@ impl Default for AimbotConfig {
             strafe_air: true,
             projectile: false,
             max_sim_time: 2000,
+            hit_chance: 0,
             splash: true,
             wait_for_shot: false,
             auto_detonate: false,
