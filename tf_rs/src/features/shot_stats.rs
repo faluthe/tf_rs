@@ -1,7 +1,5 @@
 //! Panel of how many of the projectile aimbot's shots landed, this life and this game
 
-use std::sync::Mutex;
-
 use nuklear::{
     Nuklear, Rect,
     flags::{LayoutFormat, PanelFlags, TextAlignment},
@@ -22,13 +20,7 @@ const ROWS: [&str; 6] = [
     "Damage",
 ];
 
-/// Where the panel was last, nuklear forgets a window once it stops being drawn
-static BOUNDS: Mutex<Rect> = Mutex::new(Rect {
-    x: 20.0,
-    y: 120.0,
-    w: 230.0,
-    h: 0.0,
-});
+const WIDTH: f32 = 230.0;
 
 fn percent(part: f32, whole: u32) -> String {
     if whole == 0 {
@@ -49,17 +41,26 @@ fn column(s: &Stats) -> [String; ROWS.len()] {
     ]
 }
 
-/// Draw the panel when it's on, from SwapWindow
-pub fn draw(nk: &Nuklear, config: &Config) {
+/// Draw the panel when it's on, from SwapWindow. Returns where it was dragged to with the menu
+/// open.
+pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
     if !config.aimbot.shot_stats {
-        return;
+        return None;
     }
     let (life, game) = shot_feed::stats();
     let (life, game) = (column(&life), column(&game));
 
-    let mut bounds = BOUNDS.lock().unwrap_or_else(|e| e.into_inner());
-    // Title, the header row and the rows, with the window's spacing between
-    bounds.h = 34.0 + (ROWS.len() + 1) as f32 * (ROW + 4.0) + 8.0;
+    let (x, y) = (config.layout.shot_stats_x, config.layout.shot_stats_y);
+    let bounds = Rect {
+        x,
+        y,
+        w: WIDTH,
+        // Title, the header row and the rows, with the window's spacing between
+        h: 34.0 + (ROWS.len() + 1) as f32 * (ROW + 4.0) + 8.0,
+    };
+    // Follow the config, nuklear otherwise keeps where the window was
+    nk.window_set_bounds("Shot stats", bounds);
+    let mut moved = None;
     // Nuklear sees the mouse while playing too, only move it with the menu open
     let moving = if Nuklear::should_draw() {
         PanelFlags::MOVABLE
@@ -69,10 +70,12 @@ pub fn draw(nk: &Nuklear, config: &Config) {
     if nk.begin(
         "Shot stats",
         PanelFlags::BORDER | PanelFlags::TITLE | PanelFlags::NO_SCROLLBAR | moving,
-        *bounds,
+        bounds,
     ) {
         let now = nk.window_get_bounds();
-        *bounds = Rect { h: bounds.h, ..now };
+        if (now.x, now.y) != (x, y) {
+            moved = Some((now.x, now.y));
+        }
         let row = |nk: &Nuklear, label: &str, a: &str, b: &str, heading: bool| {
             nk.layout_row_begin(LayoutFormat::DYNAMIC, ROW, 3)
                 .layout_row_push(0.44);
@@ -101,4 +104,5 @@ pub fn draw(nk: &Nuklear, config: &Config) {
         }
     }
     nk.end();
+    moved
 }

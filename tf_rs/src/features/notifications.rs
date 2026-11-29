@@ -6,7 +6,7 @@ use std::{sync::Mutex, time::Instant};
 
 use nuklear::{Color, Nuklear, Rect, flags::PanelFlags};
 
-use crate::interfaces::Interfaces;
+use crate::{config::Config, interfaces::Interfaces};
 
 /// Seconds a card is shown for, sliding in included
 const LIFETIME: f32 = 4.5;
@@ -65,8 +65,6 @@ impl Card {
 
 static CARDS: Mutex<Vec<Card>> = Mutex::new(Vec::new());
 
-/// Top left of the newest card once it has slid in, none until it's first placed
-static POS: Mutex<Option<(f32, f32)>> = Mutex::new(None);
 /// Where the area was when it was grabbed, the press stays there while it moves
 static GRAB: Mutex<Option<Rect>> = Mutex::new(None);
 
@@ -102,14 +100,14 @@ fn faded(color: Color, alpha: f32) -> Color {
     }
 }
 
-/// Draw the cards, from SwapWindow
-pub fn draw(nk: &Nuklear) {
+/// Draw the cards, from SwapWindow. Returns where they were dragged to with the menu open.
+pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
     let now = Instant::now();
     let editing = Nuklear::should_draw();
     let mut cards = CARDS.lock().unwrap_or_else(|e| e.into_inner());
     cards.retain(|c| c.progress(now).1 < 1.0);
     if cards.is_empty() && !editing {
-        return;
+        return None;
     }
     // Newest first, the ones past the limit make way
     let staying = cards.iter().filter(|c| c.leaving.is_none()).count();
@@ -131,8 +129,8 @@ pub fn draw(nk: &Nuklear) {
 
     let (screen_w, screen_h) = Interfaces::engine_client().get_screen_size();
     let (screen_w, screen_h) = (screen_w as f32, screen_h as f32);
-    let mut pos = POS.lock().unwrap_or_else(|e| e.into_inner());
-    let (left, top) = *pos.get_or_insert((MARGIN + SLIDE, (screen_h * 0.28).round()));
+    let (left, top) = (config.layout.notifications_x, config.layout.notifications_y);
+    let mut moved = None;
     let area = Rect {
         x: left,
         y: top,
@@ -172,7 +170,7 @@ pub fn draw(nk: &Nuklear) {
             match nk.drag(grab.unwrap_or(area)) {
                 Some((dx, dy)) => {
                     grab.get_or_insert(area);
-                    *pos = Some((
+                    moved = Some((
                         (left + dx).clamp(0.0, (screen_w - WIDTH).max(0.0)),
                         (top + dy).clamp(0.0, (screen_h - HEIGHT).max(0.0)),
                     ));
@@ -277,4 +275,5 @@ pub fn draw(nk: &Nuklear) {
         }
     }
     nk.end();
+    moved
 }
