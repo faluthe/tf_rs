@@ -5,8 +5,14 @@
 //! whose last prediction came true and ones not turning are predicted better. Their errors when
 //! being shot at run larger, players dodge what they see coming, so the whole is scaled to the
 //! logged shots' errors.
+//!
+//! Which way it's off comes from how far they could get each way. An error is spread evenly over
+//! the ways they could get that far, and one further than they can get any way is taken as the
+//! furthest they can. A shot's chance is the share of that spread it lands near enough to, so a
+//! blast that covers everywhere they could get to is a sure hit.
 
-use crate::features::shot_log::Prediction;
+use super::reach::{DIRECTIONS, Reach, directions};
+use crate::types::Vec3;
 
 /// ln(error + `ERROR_FLOOR`) = BASE + TIME * ln(seconds ahead) + TRACK * ln(track + TRACK_FLOOR)
 ///                             + TURNING if turning + STILL if standing still
@@ -27,6 +33,11 @@ const TRACK_AGE: f32 = 0.3;
 const UNKNOWN_TRACK: f32 = 30.0;
 /// Slower than this counts as standing still
 const STILL_SPEED: f32 = 50.0;
+/// Standard normal at the middle of twenty equally likely slices, the error sizes sampled
+const QUANTILES: [f32; 20] = [
+    -1.9600, -1.4395, -1.1503, -0.9346, -0.7554, -0.5978, -0.4538, -0.3186, -0.1891, -0.0627,
+    0.0627, 0.1891, 0.3186, 0.4538, 0.5978, 0.7554, 0.9346, 1.1503, 1.4395, 1.9600,
+];
 
 /// What a shot's chance is worked out from
 pub(super) struct Inputs {
@@ -36,18 +47,6 @@ pub(super) struct Inputs {
     pub(super) track: Option<(f32, f32)>,
     pub(super) turning: bool,
     pub(super) speed: f32,
-}
-
-impl Inputs {
-    /// The inputs of a shot about to be taken
-    pub(super) fn of(shot: &Prediction, tick: f32) -> Self {
-        Inputs {
-            ahead: (shot.choke + shot.latency_ticks + shot.ticks) as f32 * tick,
-            track: (shot.recent_err >= 0.0).then_some((shot.recent_err, shot.recent_age)),
-            turning: shot.average_yaw != 0.0,
-            speed: shot.target_speed,
-        }
-    }
 }
 
 /// Middle of ln(error + `ERROR_FLOOR`) for a shot taken with `inputs`
@@ -66,23 +65,42 @@ fn middle(inputs: &Inputs) -> f32 {
     m
 }
 
-/// Chance a shot taken with `inputs` lands within `radius` of where the target ends up
-pub(super) fn chance(inputs: &Inputs, radius: f32) -> f32 {
-    let z = ((radius + ERROR_FLOOR).ln() - middle(inputs)) / SPREAD;
-    normal_cdf(z)
+/// Where a target could end up, flat from the prediction, each with how likely
+pub(super) struct Spread {
+    points: Vec<(Vec3, f32)>,
 }
 
-/// Standard normal cumulative distribution
-fn normal_cdf(z: f32) -> f32 {
-    0.5 * (1.0 + erf(z / std::f32::consts::SQRT_2))
-}
+impl Spread {
+    pub(super) fn new(inputs: &Inputs, reach: &Reach) -> Self {
+        let m = middle(inputs);
+        let furthest = reach.extents.iter().copied().fold(0.0, f32::max);
+        let mut points = Vec::with_capacity(QUANTILES.len() * DIRECTIONS);
+        for z in QUANTILES {
+            let size = ((m + SPREAD * z).exp() - ERROR_FLOOR).clamp(0.0, furthest);
+            let ways = || (0..DIRECTIONS).filter(|&d| reach.extents[d] >= size);
+            let weight = 1.0 / (QUANTILES.len() * ways().count().max(1)) as f32;
+            points.extend(ways().map(|d| (directions()[d] * size, weight)));
+        }
+        Spread { points }
+    }
 
-/// Abramowitz and Stegun 7.1.26, within 1.5e-7
-fn erf(x: f32) -> f32 {
-    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
-    let poly = t
-        * (0.254_829_6
-            + t * (-0.284_496_7 + t * (1.421_413_8 + t * (-1.453_152_1 + t * 1.061_405_4))));
-    let y = 1.0 - poly * (-x * x).exp();
-    y.copysign(x)
+    /// Chance of ending up within `radius` of flat `center`, both from the prediction
+    pub(super) fn within(&self, center: &Vec3, radius: f32) -> f32 {
+        let r2 = radius * radius;
+        self.points
+            .iter()
+            .filter(|(p, _)| {
+                let d = *p - *center;
+                d.x * d.x + d.y * d.y <= r2
+            })
+            .map(|(_, w)| w)
+            .sum()
+    }
+
+    /// Where they'd be on average, flat from the prediction
+    pub(super) fn mean(&self) -> Vec3 {
+        self.points
+            .iter()
+            .fold(Vec3::default(), |sum, (p, w)| sum + *p * *w)
+    }
 }
