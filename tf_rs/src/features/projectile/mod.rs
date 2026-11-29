@@ -572,16 +572,20 @@ impl Search<'_> {
         let futures = weigh
             .then(|| Futures::simulate(target, latency_ticks, mains.len()))
             .filter(|f| !f.is_empty());
-        let spread_at = |ticks: i32| {
+        let reach_at = |ticks: i32| {
             let (predicted, _) = mains[(ticks - 1) as usize];
             let ahead = (lead + ticks) as f32 * tick;
-            let reach = futures.as_ref().map_or_else(Reach::unbounded, |f| {
+            futures.as_ref().map_or_else(Reach::unbounded, |f| {
                 Reach::new(
                     &predicted,
                     f.at(ticks),
                     REACH_SLACK + REACH_SLACK_RATE * ahead,
                 )
-            });
+            })
+        };
+        let spread_at = |ticks: i32| {
+            let ahead = (lead + ticks) as f32 * tick;
+            let reach = reach_at(ticks);
             let inputs = hitchance::Inputs {
                 ahead,
                 track: recent,
@@ -697,6 +701,12 @@ impl Search<'_> {
         let at = (lead + ticks) as usize;
         let land = start_time + (lead + ticks) as f32 * tick;
         let jump = track::jump(target.index(), start_time, land, &positions[at]);
+        let reach = reach_at(ticks)
+            .outline
+            .iter()
+            .map(|p| origin + *p)
+            .collect();
+        let blast = hit.surface.then_some((hit.point, hit_reach));
         Some(Found {
             index: target.index(),
             building: false,
@@ -707,6 +717,8 @@ impl Search<'_> {
             paths: PredictionPaths {
                 player: positions[..=at].to_vec(),
                 projectile: hit.shot.path,
+                reach,
+                blast,
                 until: 0.0,
             },
             shot: shot_log::Prediction {
@@ -830,6 +842,8 @@ impl Search<'_> {
             paths: PredictionPaths {
                 player: Vec::new(),
                 projectile: shot.path,
+                reach: Vec::new(),
+                blast: None,
                 until: 0.0,
             },
             shot: shot_log::Prediction {

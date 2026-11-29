@@ -88,6 +88,8 @@ impl Futures {
 /// How far from the prediction a target could get along each of `directions`, flat
 pub(super) struct Reach {
     pub(super) extents: [f32; DIRECTIONS],
+    /// Its edge, flat from the prediction and counterclockwise. Empty without a limit.
+    pub(super) outline: Vec<Vec3>,
 }
 
 impl Reach {
@@ -95,6 +97,7 @@ impl Reach {
     pub(super) fn unbounded() -> Self {
         Reach {
             extents: [f32::INFINITY; DIRECTIONS],
+            outline: Vec::new(),
         }
     }
 
@@ -113,6 +116,7 @@ impl Reach {
         let hull = convex_hull(points);
         Reach {
             extents: std::array::from_fn(|d| exit(&hull, &directions()[d])),
+            outline: hull,
         }
     }
 }

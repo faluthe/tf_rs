@@ -465,6 +465,20 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
         draw(&paths.player, &aim.target_path_color);
         draw(&paths.projectile, &aim.shot_path_color);
         land(&paths.projectile, &aim.shot_path_color);
+        if let Some(first) = paths.reach.first() {
+            let mut outline = paths.reach.clone();
+            outline.push(*first);
+            draw(&outline, &aim.target_path_color);
+        }
+        if let Some((center, radius)) = paths.blast {
+            let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
+                .map(|i| {
+                    let a = i as f32 / BLAST_SEGMENTS as f32 * std::f32::consts::TAU;
+                    center + Vec3::new(a.cos() * radius, a.sin() * radius, 0.0)
+                })
+                .collect();
+            draw(&circle, &aim.shot_path_color);
+        }
     }
     if aim.draw_aim_point
         && let Some((end, _)) = preview
@@ -481,6 +495,8 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
 
 /// Half the width of the boxes marking where projectiles land
 const LANDING_SIZE: f32 = 3.0;
+/// Lines around the circle a blast still counts as a hit within
+const BLAST_SEGMENTS: usize = 32;
 
 /// A solid cube `half` units out from `center` on each side, its faces shaded so it reads as 3D
 fn draw_cube(surface: &Surface, center: &Vec3, half: f32, color: &Color) {
