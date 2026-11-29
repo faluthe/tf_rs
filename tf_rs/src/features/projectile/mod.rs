@@ -69,7 +69,7 @@ const BETTER_BY: f32 = 0.03;
 const COVER_TRIES: usize = 3;
 /// How far the futures can be off where the target really gets to, and that more per second
 const REACH_SLACK: f32 = 8.0;
-const REACH_SLACK_RATE: f32 = 40.0;
+const REACH_SLACK_RATE: f32 = 80.0;
 
 /// Traces run by the current search, for the perf log
 static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
@@ -109,7 +109,9 @@ struct Hit {
     ticks: i32,
     /// Aimed at a spot near the target rather than at them
     splash: bool,
-    /// Lands on a surface, so it blasts them from there even if they aren't where predicted
+    /// Explodes, so it blasts them from where it lands even if they aren't where predicted.
+    /// Explosives aimed at the body that miss land on whatever is right behind, logged shots
+    /// catch the target about as often as ones at the feet.
     surface: bool,
 }
 
@@ -482,8 +484,6 @@ impl Search<'_> {
                 let mut hit = aim_points(target, info, on_ground, head)
                     .enumerate()
                     .find_map(|(n, offset)| {
-                        // Explosives go for the feet first, landing on the floor by them
-                        let feet = n == 0 && info.splash && on_ground;
                         let extra = if n == 0 && info.splash { 8.0 } else { 0.0 };
                         let point = origin + offset;
                         self.attempt(
@@ -499,7 +499,7 @@ impl Search<'_> {
                             point,
                             ticks,
                             splash: false,
-                            surface: feet,
+                            surface: info.splash,
                         })
                     });
 
