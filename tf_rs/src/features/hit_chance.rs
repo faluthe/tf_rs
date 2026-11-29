@@ -21,12 +21,9 @@ pub fn draw(localplayer: &Player, surface: &Surface, config: &Config) {
     }
 
     let (text, color) = if Globals::read().hit_chance_low {
-        (
-            format!("LOW HIT CHANCE {}%", aim.hit_chance_low),
-            &rgba::ORANGE,
-        )
+        (format!("HC: {}%", aim.hit_chance_low), &rgba::ORANGE)
     } else {
-        (format!("HIGH HIT CHANCE {}%", aim.hit_chance), &rgba::WHITE)
+        (format!("HC: {}%", aim.hit_chance), &rgba::WHITE)
     };
     let (width, height) = Interfaces::engine_client().get_screen_size();
     let (w, _) = surface.get_text_size(super::esp::esp_font(surface), &text);
