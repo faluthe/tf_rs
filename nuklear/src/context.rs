@@ -5,7 +5,7 @@ use nuklear_sys::{
     glewInit, nk_anti_aliasing_NK_ANTI_ALIASING_ON, nk_begin, nk_bool, nk_button_label,
     nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_collapse_states_NK_MINIMIZED, nk_color,
     nk_combo_begin_color, nk_combo_begin_label, nk_combo_end, nk_context, nk_draw_image,
-    nk_edit_string_zero_terminated, nk_end, nk_fill_rect, nk_fill_rect_multi_color,
+    nk_draw_text, nk_edit_string_zero_terminated, nk_end, nk_fill_rect, nk_fill_rect_multi_color,
     nk_filter_default, nk_flags, nk_font, nk_font_atlas, nk_font_atlas_add_from_memory,
     nk_group_begin, nk_group_end, nk_group_scrolled_begin, nk_hsv_f, nk_hsva_colorfv, nk_image,
     nk_input_begin, nk_input_end, nk_input_has_mouse_click_down_in_rect, nk_input_is_key_released,
@@ -18,7 +18,7 @@ use nuklear_sys::{
     nk_style_item_color, nk_style_item_hide, nk_style_pop_font, nk_style_pop_vec2,
     nk_style_push_font, nk_style_push_vec2, nk_style_set_font, nk_text_alignment_NK_TEXT_CENTERED,
     nk_text_alignment_NK_TEXT_LEFT, nk_tree_pop, nk_tree_push_hashed, nk_tree_type_NK_TREE_NODE,
-    nk_vec2, nk_widget, nk_widget_bounds, nk_widget_layout_states_NK_WIDGET_DISABLED,
+    nk_user_font, nk_vec2, nk_widget, nk_widget_bounds, nk_widget_layout_states_NK_WIDGET_DISABLED,
     nk_widget_layout_states_NK_WIDGET_INVALID, nk_widget_layout_states_NK_WIDGET_ROM,
     nk_widget_width, nk_window_get_bounds, nk_window_get_canvas, nk_window_get_content_region,
     nk_window_set_bounds,
@@ -789,6 +789,65 @@ impl Context {
                 nk_draw_image(nk_window_get_canvas(ctx), rect, img, color.into());
             }
             clicked
+        }
+    }
+
+    /// Font handle for drawing, the heading font or the current one
+    fn draw_font(&self, heading: bool) -> *const nk_user_font {
+        unsafe {
+            if heading {
+                &(*self.heading_font).handle
+            } else {
+                (*self.nk_ctx).style.font
+            }
+        }
+    }
+
+    /// Height of a line in the heading font or the current one
+    pub(crate) fn font_height(&self, heading: bool) -> f32 {
+        unsafe { (*self.draw_font(heading)).height }
+    }
+
+    /// Width of `text` in pixels in the heading font or the current one
+    pub(crate) fn font_text_width(&self, text: &str, heading: bool) -> f32 {
+        unsafe {
+            let font = self.draw_font(heading);
+            match (*font).width {
+                Some(width) => width(
+                    (*font).userdata,
+                    (*font).height,
+                    text.as_ptr() as *const _,
+                    text.len() as i32,
+                ),
+                None => 0.0,
+            }
+        }
+    }
+
+    /// Fill `rect` on the current window's canvas, anywhere inside the window
+    pub(crate) fn canvas_fill_rect(&self, rect: nk_rect, rounding: f32, color: Color) {
+        unsafe {
+            nk_fill_rect(
+                nk_window_get_canvas(self.nk_ctx),
+                rect,
+                rounding,
+                color.into(),
+            )
+        }
+    }
+
+    /// Draw `text` from the top left of `rect` on the current window's canvas, cut to its width
+    pub(crate) fn canvas_text(&self, rect: nk_rect, text: &str, heading: bool, color: Color) {
+        unsafe {
+            nk_draw_text(
+                nk_window_get_canvas(self.nk_ctx),
+                rect,
+                text.as_ptr() as *const _,
+                text.len() as i32,
+                self.draw_font(heading),
+                Color::TRANSPARENT.into(),
+                color.into(),
+            );
         }
     }
 }
