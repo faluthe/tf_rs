@@ -1,5 +1,6 @@
 //! Cards stacked down the left of the screen that slide in, wait and fade out. The newest is on
-//! top, the rest ease down to make room and close up when one leaves.
+//! top, the rest ease down to make room and close up when one leaves. With the menu open the
+//! area they go in is shown and can be dragged around.
 
 use std::{sync::Mutex, time::Instant};
 
@@ -64,6 +65,11 @@ impl Card {
 
 static CARDS: Mutex<Vec<Card>> = Mutex::new(Vec::new());
 
+/// Top left of the newest card once it has slid in, none until it's first placed
+static POS: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+/// Where the area was when it was grabbed, the press stays there while it moves
+static GRAB: Mutex<Option<Rect>> = Mutex::new(None);
+
 /// Show a card. `side` goes on the right of the title, `body` under it.
 pub fn push(kind: Kind, title: String, body: String, side: String) {
     let mut cards = CARDS.lock().unwrap_or_else(|e| e.into_inner());
@@ -99,9 +105,10 @@ fn faded(color: Color, alpha: f32) -> Color {
 /// Draw the cards, from SwapWindow
 pub fn draw(nk: &Nuklear) {
     let now = Instant::now();
+    let editing = Nuklear::should_draw();
     let mut cards = CARDS.lock().unwrap_or_else(|e| e.into_inner());
     cards.retain(|c| c.progress(now).1 < 1.0);
-    if cards.is_empty() {
+    if cards.is_empty() && !editing {
         return;
     }
     // Newest first, the ones past the limit make way
@@ -122,11 +129,19 @@ pub fn draw(nk: &Nuklear) {
     let text = palette.map_or(Color::hex(0xe6e6e6), |p| p.text);
     let dim = palette.map_or(Color::hex(0x9a9a9a), |p| p.text_dim);
 
-    let (_, screen_h) = Interfaces::engine_client().get_screen_size();
-    let top = (screen_h as f32 * 0.28).round();
+    let (screen_w, screen_h) = Interfaces::engine_client().get_screen_size();
+    let (screen_w, screen_h) = (screen_w as f32, screen_h as f32);
+    let mut pos = POS.lock().unwrap_or_else(|e| e.into_inner());
+    let (left, top) = *pos.get_or_insert((MARGIN + SLIDE, (screen_h * 0.28).round()));
+    let area = Rect {
+        x: left,
+        y: top,
+        w: WIDTH,
+        h: MAX_SHOWN as f32 * (HEIGHT + GAP) - GAP,
+    };
     let room = (MAX_SHOWN + 2) as f32 * (HEIGHT + GAP);
     let bounds = Rect {
-        x: 0.0,
+        x: left - MARGIN - SLIDE,
         y: top - MARGIN,
         w: WIDTH + MARGIN * 2.0 + SLIDE,
         h: room + MARGIN * 2.0,
@@ -137,13 +152,42 @@ pub fn draw(nk: &Nuklear) {
         nk.window_set_bounds("Notifications", bounds);
         let title_h = nk.font_height(true);
         let body_h = nk.font_height(false);
+
+        if editing {
+            nk.fill_rect(area, ROUNDING, faded(text, 0.06));
+            let label = "Notifications";
+            let label_w = nk.font_text_width(label, true);
+            nk.draw_text(
+                Rect {
+                    x: area.x + (area.w - label_w) / 2.0,
+                    y: area.y + (area.h - title_h) / 2.0,
+                    w: label_w + 1.0,
+                    h: title_h,
+                },
+                label,
+                true,
+                faded(dim, 0.8),
+            );
+            let mut grab = GRAB.lock().unwrap_or_else(|e| e.into_inner());
+            match nk.drag(grab.unwrap_or(area)) {
+                Some((dx, dy)) => {
+                    grab.get_or_insert(area);
+                    *pos = Some((
+                        (left + dx).clamp(0.0, (screen_w - WIDTH).max(0.0)),
+                        (top + dy).clamp(0.0, (screen_h - HEIGHT).max(0.0)),
+                    ));
+                }
+                None => *grab = None,
+            }
+        }
+
         let mut y = top;
         for card in cards.iter().rev() {
             let (enter, leave) = card.progress(now);
             let (enter, leave) = (ease_out(enter), ease_in_out(leave));
             let alpha = enter * (1.0 - leave);
             // Slides in from the left and back out, and its slot grows and shrinks with it
-            let x = MARGIN + SLIDE - SLIDE * (1.0 - enter) - SLIDE * leave;
+            let x = left - SLIDE * (1.0 - enter) - SLIDE * leave;
             let slot = (HEIGHT + GAP) * enter.min(1.0 - leave);
             let rect = Rect {
                 x: x.round(),
