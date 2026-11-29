@@ -607,6 +607,10 @@ struct_with_serialize! {
         pub aim_point_color: Color,
         /// Write how far movement prediction is off to prediction.csv
         pub log_prediction: bool,
+        /// Panel of projectile hits and misses this game and life
+        pub shot_stats: bool,
+        /// A notification and log line for each projectile shot, hit or miss
+        pub shot_notifications: bool,
     }
 }
 
@@ -657,6 +661,8 @@ impl Default for AimbotConfig {
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
             log_prediction: false,
+            shot_stats: false,
+            shot_notifications: false,
         }
     }
 }

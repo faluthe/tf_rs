@@ -2,7 +2,9 @@ use std::ffi::c_void;
 
 use crate::{
     config::Config,
-    features::{backtrack, chams, glow, movesim, pickups, prediction_log, projectile, shot_log},
+    features::{
+        backtrack, chams, glow, movesim, pickups, prediction_log, projectile, shot_feed, shot_log,
+    },
     hooks::Hooks,
     interfaces::Interfaces,
 };
@@ -41,6 +43,8 @@ pub extern "C" fn hk_frame_stage_notify(this: *mut c_void, stage: i32) {
                     logging,
                 )
             };
+            // Nothing to do without shots in the air
+            shot_feed::observe();
             if simulating {
                 movesim::update();
             }
