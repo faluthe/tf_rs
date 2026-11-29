@@ -10,11 +10,13 @@ use crate::{
     types::{Player, Vec3},
 };
 
+/// Futures simulated for each target
+pub const FUTURES: usize = 6;
 /// Flat directions reach is measured along
 pub(super) const DIRECTIONS: usize = 32;
 /// Turns from the way they're going simulated, in degrees, and stopping. Carrying on is the
 /// prediction itself.
-const TURNS: [Option<f32>; 6] = [
+const TURNS: [Option<f32>; FUTURES] = [
     Some(60.0),
     Some(-60.0),
     Some(120.0),

@@ -34,6 +34,7 @@ use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
 
+pub use reach::FUTURES;
 pub use tracking::{forget_projectiles, our_projectiles};
 pub use weapon::is_projectile_weapon;
 
@@ -618,6 +619,7 @@ impl Search<'_> {
         } else {
             1.0
         };
+        let first_chance = chance;
 
         // Explosives can land beside where they're predicted, nearer the middle of where they
         // could get to, and still catch them whichever way they go
@@ -707,6 +709,15 @@ impl Search<'_> {
             .map(|p| origin + *p)
             .collect();
         let blast = hit.surface.then_some((hit.point, hit_reach));
+        let mut ends = [Vec3::default(); FUTURES];
+        let mut futures_len = 0;
+        for (end, at) in ends
+            .iter_mut()
+            .zip(futures.iter().flat_map(|f| f.at(ticks)))
+        {
+            *end = (at - origin).to_2d();
+            futures_len += 1;
+        }
         Some(Found {
             index: target.index(),
             building: false,
@@ -741,6 +752,9 @@ impl Search<'_> {
                 recent_age: recent.map_or(-1.0, |r| r.1),
                 jump: jump.unwrap_or(-1.0),
                 chance,
+                first_chance,
+                futures: ends,
+                futures_len,
             },
         })
     }
@@ -867,6 +881,7 @@ impl Search<'_> {
                 recent_age: -1.0,
                 jump: -1.0,
                 chance: 1.0,
+                ..Default::default()
             },
         })
     }

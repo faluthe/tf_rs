@@ -67,6 +67,12 @@ pub struct Prediction {
     pub jump: f32,
     /// Chance the shot lands
     pub chance: f32,
+    /// Chance the first shot found had, before one at a spot covering more was looked for
+    pub first_chance: f32,
+    /// Where the target would have been had they turned away or stopped, flat from `origin`.
+    /// The first `futures_len` are set.
+    pub futures: [Vec3; projectile::FUTURES],
+    pub futures_len: usize,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -172,7 +178,7 @@ const FILES: [(&str, &str); 8] = [
     ),
     (
         "shots.csv",
-        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump,chance\n",
+        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump,chance,first_chance,point_dx,point_dy,futures\n",
     ),
     (
         "shot_projectile.csv",
@@ -180,7 +186,7 @@ const FILES: [(&str, &str); 8] = [
     ),
     (
         "shot_target.csv",
-        "id,late_by,err_xy,err_z,on_ground,predicted_on_ground,min_distance\n",
+        "id,late_by,err_xy,err_z,on_ground,predicted_on_ground,min_distance,err_dx,err_dy\n",
     ),
     (
         "perf.csv",
@@ -277,8 +283,15 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
     let mut state = STATE.lock().unwrap();
     let id = state.next_id;
     state.next_id += 1;
+    // Futures as x:y pairs split by semicolons
+    let futures = p.futures[..p.futures_len]
+        .iter()
+        .map(|f| format!("{:.0}:{:.0}", f.x, f.y))
+        .collect::<Vec<_>>()
+        .join(";");
+    let point = p.point - p.origin;
     state.files[SHOTS].push_str(&format!(
-        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1},{:.2}\n",
+        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1},{:.2},{:.2},{:.1},{:.1},{}\n",
         id,
         p.target,
         class,
@@ -300,6 +313,10 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
         p.recent_age,
         p.jump,
         p.chance,
+        p.first_chance,
+        point.x,
+        point.y,
+        futures,
     ));
     let local_velocity = localplayer.velocity();
     let weapon = localplayer
@@ -443,7 +460,7 @@ pub fn observe() {
                     let actual = t.network_origin();
                     let d = actual - shot.prediction.origin;
                     rows[1].push_str(&format!(
-                        "{},{:.3},{:.1},{:.1},{},{},{:.1}\n",
+                        "{},{:.3},{:.1},{:.1},{},{},{:.1},{:.1},{:.1}\n",
                         shot.id,
                         sim_time - shot.land_time,
                         d.length_2d(),
@@ -455,6 +472,8 @@ pub fn observe() {
                         } else {
                             shot.min_distance
                         },
+                        d.x,
+                        d.y,
                     ));
                 }
             } else {
