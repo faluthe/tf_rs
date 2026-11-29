@@ -39,6 +39,12 @@ impl EngineClient {
         f(self.this, index, &mut i);
         i
     }
+    /// Entity index of the player with user id `user_id`, 0 for none
+    pub fn get_player_for_user_id(&self, user_id: i32) -> i32 {
+        let f = vfunc!(self.vtable, 9, extern "C" fn(*mut c_void, i32) -> i32);
+        f(self.this, user_id)
+    }
+
     pub fn get_localplayer_index(&self) -> i32 {
         let f = vfunc!(self.vtable, 12, extern "C" fn(*mut c_void) -> i32);
         f(self.this)
