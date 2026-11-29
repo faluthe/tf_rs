@@ -20,8 +20,8 @@ use nuklear_sys::{
     nk_text_alignment_NK_TEXT_LEFT, nk_tree_pop, nk_tree_push_hashed, nk_tree_type_NK_TREE_NODE,
     nk_user_font, nk_vec2, nk_widget, nk_widget_bounds, nk_widget_layout_states_NK_WIDGET_DISABLED,
     nk_widget_layout_states_NK_WIDGET_INVALID, nk_widget_layout_states_NK_WIDGET_ROM,
-    nk_widget_width, nk_window_get_bounds, nk_window_get_canvas, nk_window_get_content_region,
-    nk_window_set_bounds,
+    nk_widget_width, nk_window_flags_NK_WINDOW_HIDDEN, nk_window_get_bounds, nk_window_get_canvas,
+    nk_window_get_content_region, nk_window_set_bounds,
 };
 
 use crate::{
@@ -699,6 +699,35 @@ impl Context {
                 nk_input_has_mouse_click_down_in_rect(input, nk_buttons_NK_BUTTON_LEFT, rect, 1)
                     != 0;
             dragging.then_some(input.mouse.delta.x)
+        }
+    }
+
+    /// How far the mouse moved this frame while the left button is held after pressing it inside
+    /// `rect`, unless it was pressed on a window in front of the current one
+    pub(crate) fn drag(&self, rect: nk_rect) -> Option<(f32, f32)> {
+        unsafe {
+            let ctx = self.nk_ctx;
+            let input = &(*ctx).input;
+            let button = &input.mouse.buttons[nk_buttons_NK_BUTTON_LEFT as usize];
+            if nk_input_has_mouse_click_down_in_rect(input, nk_buttons_NK_BUTTON_LEFT, rect, 1) == 0
+            {
+                return None;
+            }
+            let at = button.clicked_pos;
+            let inside =
+                |r: nk_rect| at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h;
+            let mut iter = if (*ctx).current.is_null() {
+                std::ptr::null_mut()
+            } else {
+                (*(*ctx).current).next
+            };
+            while !iter.is_null() {
+                if (*iter).flags & nk_window_flags_NK_WINDOW_HIDDEN == 0 && inside((*iter).bounds) {
+                    return None;
+                }
+                iter = (*iter).next;
+            }
+            Some((input.mouse.delta.x, input.mouse.delta.y))
         }
     }
 
