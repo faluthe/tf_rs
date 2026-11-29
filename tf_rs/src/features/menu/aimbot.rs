@@ -90,9 +90,40 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                 nk.slider_int(100, &mut aim.max_sim_time, 2500, 50);
             },
         );
-        field(nk, &format!("Hit chance ({}%)", aim.hit_chance), |nk| {
-            nk.slider_int(0, &mut aim.hit_chance, 95, 5);
-        });
+        nk.row_dynamic(ROW, 2)
+            .checkbox("Hit chance key", &mut aim.hit_chance_key.use_key);
+        if aim.hit_chance_key.use_key {
+            let mut g = Globals::write();
+            key_button(
+                nk,
+                &mut g.hit_chance_key_editing,
+                aim.hit_chance_key.code,
+                aim.hit_chance_key.is_mouse_button,
+            );
+            // The one in use is marked
+            let low = g.hit_chance_low;
+            drop(g);
+            let mark = |on: bool| if on { " *" } else { "" };
+            field(
+                nk,
+                &format!("High hit chance ({}%){}", aim.hit_chance, mark(!low)),
+                |nk| {
+                    nk.slider_int(0, &mut aim.hit_chance, 95, 5);
+                },
+            );
+            field(
+                nk,
+                &format!("Low hit chance ({}%){}", aim.hit_chance_low, mark(low)),
+                |nk| {
+                    nk.slider_int(0, &mut aim.hit_chance_low, 95, 5);
+                },
+            );
+        } else {
+            nk.spacing(1);
+            field(nk, &format!("Hit chance ({}%)", aim.hit_chance), |nk| {
+                nk.slider_int(0, &mut aim.hit_chance, 95, 5);
+            });
+        }
         nk.row_dynamic(ROW, 1)
             .checkbox("Splash", &mut aim.splash)
             .checkbox("Wait for previous shot", &mut aim.wait_for_shot)

@@ -9,6 +9,11 @@ pub struct Globals {
     pub target: Option<Target>,
     pub aimbot_key_down: bool,
     pub aimbot_key_editing: bool,
+    pub hit_chance_key_editing: bool,
+    /// The hit chance key was down at the last event, so a press is only counted once
+    pub hit_chance_key_down: bool,
+    /// The hit chance key has switched to the low hit chance
+    pub hit_chance_low: bool,
     pub thirdperson_pressed: bool,
     pub thirdperson_key_editing: bool,
     pub is_spectated: bool,

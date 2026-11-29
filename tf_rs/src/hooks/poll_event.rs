@@ -32,6 +32,10 @@ pub extern "C" fn hk_poll_event(event: *mut c_void) -> i32 {
     if rc != 0 && Nuklear::handle_event(event) && Nuklear::should_draw() {
         handle_key_edit(&mut globals.aimbot_key_editing, &mut config.aimbot.key);
         handle_key_edit(
+            &mut globals.hit_chance_key_editing,
+            &mut config.aimbot.hit_chance_key,
+        );
+        handle_key_edit(
             &mut globals.thirdperson_key_editing,
             &mut config.thirdperson,
         );
@@ -43,6 +47,12 @@ pub extern "C" fn hk_poll_event(event: *mut c_void) -> i32 {
     if rc != 0 {
         globals.aimbot_key_down =
             Nuklear::is_input_pressed(config.aimbot.key.code, config.aimbot.key.is_mouse_button);
+        let hc = &config.aimbot.hit_chance_key;
+        let down = hc.use_key && Nuklear::is_input_pressed(hc.code, hc.is_mouse_button);
+        if down && !globals.hit_chance_key_down {
+            globals.hit_chance_low = !globals.hit_chance_low;
+        }
+        globals.hit_chance_key_down = down;
         globals.thirdperson_pressed =
             Nuklear::is_input_pressed(config.thirdperson.code, config.thirdperson.is_mouse_button);
     }

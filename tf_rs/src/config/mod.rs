@@ -581,8 +581,12 @@ struct_with_serialize! {
         pub projectile: bool,
         /// How far ahead to simulate targets for projectiles, in milliseconds
         pub max_sim_time: i32,
-        /// Least chance in percent a projectile shot aimed by the key must have to land, 0 takes every shot
+        /// Least chance in percent a projectile shot aimed by the key must have to land, 0 takes every shot.
+        /// The high one while `hit_chance_key` is on.
         pub hit_chance: i32,
+        /// Key switching between `hit_chance` and `hit_chance_low`
+        pub hit_chance_key: KeyConfig,
+        pub hit_chance_low: i32,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
         /// Hold fire on a target until our explosive already on its way to them lands
@@ -637,6 +641,8 @@ impl Default for AimbotConfig {
             projectile: false,
             max_sim_time: 2000,
             hit_chance: 0,
+            hit_chance_key: KeyConfig::default(),
+            hit_chance_low: 0,
             splash: true,
             wait_for_shot: false,
             auto_detonate: false,

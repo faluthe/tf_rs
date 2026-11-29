@@ -157,7 +157,13 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     let charging = info.charge && charge_time(weapon, localplayer.curtime()) > 0.0;
     let can_attack = localplayer.can_attack();
     // Shots fired by hand are taken whatever their chance, only the key holds out for a likely one
-    let hit_chance = aim.hit_chance as f32 / 100.0;
+    let low = aim.hit_chance_key.use_key && Globals::read().hit_chance_low;
+    let hit_chance = if low {
+        aim.hit_chance_low
+    } else {
+        aim.hit_chance
+    } as f32
+        / 100.0;
     let min_chance = if key && key_down { hit_chance } else { 0.0 };
 
     // Charged weapons fire on release: with the key they charge while it's held and release on a
