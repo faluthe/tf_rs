@@ -20,7 +20,7 @@ use crate::{
     features::{
         aimbot,
         movesim::{MoveSim, Strafe},
-        shot_log,
+        shot_feed, shot_log,
     },
     globals::{Globals, PredictionPaths, Target},
     helpers,
@@ -233,7 +233,10 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         let land_time = s.start_time + (s.choke + s.latency_ticks + s.ticks) as f32 * tick;
         tracking::record(found.index, land_time, found.time, found.knockback);
     }
-    // The shot log follows players
+    // Only shots at players are followed
+    if fires && !found.building {
+        shot_feed::shot(localplayer, &found.shot, &found.paths.projectile);
+    }
     if logging && fires && !found.building {
         shot_log::shot(
             localplayer,
@@ -358,7 +361,7 @@ fn find_target(
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
         min_chance,
-        logging: aim.log_prediction,
+        weigh: aim.log_prediction || aim.shot_stats || aim.shot_notifications,
         solver,
     };
 
@@ -439,8 +442,8 @@ struct Search<'a> {
     splash_slack: f32,
     /// Least chance a shot must have to land near enough to the target
     min_chance: f32,
-    /// Shots' chances get logged
-    logging: bool,
+    /// Shots' chances get logged or shown, so work them out even when nothing needs them
+    weigh: bool,
 }
 
 impl Search<'_> {
@@ -591,7 +594,7 @@ impl Search<'_> {
 
         // Ticks the sim ran before the shot leaves
         let lead = choke + latency_ticks;
-        let weigh = info.splash || self.min_chance > 0.0 || self.logging;
+        let weigh = info.splash || self.min_chance > 0.0 || self.weigh;
         let futures = weigh
             .then(|| Futures::simulate(target, latency_ticks, mains.len()))
             .filter(|f| !f.is_empty());
