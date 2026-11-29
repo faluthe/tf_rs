@@ -73,6 +73,9 @@ pub struct Prediction {
     /// The first `futures_len` are set.
     pub futures: [Vec3; projectile::FUTURES],
     pub futures_len: usize,
+    /// How looking for a spot covering more went: 0 not looked, 1 none likelier, 2 none in time,
+    /// 3 no floor, 4 no shot, 5 taken
+    pub spot_result: u8,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -178,7 +181,7 @@ const FILES: [(&str, &str); 8] = [
     ),
     (
         "shots.csv",
-        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump,chance,first_chance,point_dx,point_dy,futures\n",
+        "id,target,class,target_on_ground,distance,fov,flight_time,ticks,latency_ticks,choke,timeline_error,splash,point_dz,point_dxy,records,avg_yaw,target_speed,recent_err,recent_age,jump,chance,first_chance,point_dx,point_dy,futures,spot_result\n",
     ),
     (
         "shot_projectile.csv",
@@ -291,7 +294,7 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
         .join(";");
     let point = p.point - p.origin;
     state.files[SHOTS].push_str(&format!(
-        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1},{:.2},{:.2},{:.1},{:.1},{}\n",
+        "{},{},{},{},{:.0},{:.2},{:.3},{},{},{},{:.3},{},{:.1},{:.1},{},{:.3},{:.0},{:.1},{:.3},{:.1},{:.2},{:.2},{:.1},{:.1},{},{}\n",
         id,
         p.target,
         class,
@@ -317,6 +320,7 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3], flight_time: f3
         point.x,
         point.y,
         futures,
+        p.spot_result,
     ));
     let local_velocity = localplayer.velocity();
     let weapon = localplayer

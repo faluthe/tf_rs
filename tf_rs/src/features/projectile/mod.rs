@@ -116,6 +116,22 @@ struct Hit {
     surface: bool,
 }
 
+/// How looking for a spot near a target that covers more of where they could get went, for the
+/// shot log. Later ones got further.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum SpotResult {
+    NotLooked,
+    /// None was likelier enough than the first shot
+    NoneLikelier,
+    /// Likelier ones were, but the projectile couldn't land on them as the target got there
+    NoneInTime,
+    /// No floor to aim at under them, or the world was between it and the target
+    NoFloor,
+    /// The projectile couldn't get to the floor there
+    NoShot,
+    Taken,
+}
+
 /// Why a shot at a point was turned down
 #[derive(Clone, Copy)]
 pub enum Reject {
@@ -623,7 +639,19 @@ impl Search<'_> {
 
         // Explosives can land beside where they're predicted, nearer the middle of where they
         // could get to, and still catch them whichever way they go
+        let mut spot_result = SpotResult::NotLooked;
         if weigh && self.use_splash && info.splash && !info.charge {
+            spot_result = SpotResult::NoneLikelier;
+            // Landing about when they get there, not long before
+            let arrives = |time: f32| (time / tick) as i32 + 1;
+            let in_time = |point: &Vec3, ticks: i32| {
+                self.solver
+                    .trajectory(&eye, point)
+                    .is_some_and(|(_, time)| {
+                        let at = arrives(time - self.solver.offset_time);
+                        at <= ticks && at >= ticks - 1
+                    })
+            };
             let first = (hit.ticks - EARLIER_TICKS).max(1);
             let mut tries: Vec<(f32, i32, Vec3)> = Vec::new();
             for ticks in first..=mains.len() as i32 {
@@ -636,7 +664,13 @@ impl Search<'_> {
                 for share in [0.25, 0.5, 0.75, 1.0] {
                     let spot = mean * share;
                     let likely = spread.within(&spot, hit_reach);
-                    if likely > chance + BETTER_BY {
+                    if likely <= chance + BETTER_BY {
+                        continue;
+                    }
+                    // Earlier ticks always look likelier, they're only worth trying if the
+                    // projectile gets there by then. Checked here, before the best are picked.
+                    spot_result = SpotResult::NoneInTime;
+                    if in_time(&(predicted + spot), ticks) {
                         tries.push((likely, ticks, predicted + spot));
                     }
                 }
@@ -648,26 +682,20 @@ impl Search<'_> {
                 let localplayer = self.solver.localplayer;
                 let Some(point) = floor_spot(localplayer, spot, &predicted, target, info, &eye)
                 else {
+                    spot_result = spot_result.max(SpotResult::NoFloor);
                     continue;
                 };
-                // Landing about when they get there, not long before
-                let arrives = |time: f32| (time / tick) as i32 + 1;
-                let soon_enough = self
-                    .solver
-                    .trajectory(&eye, &point)
-                    .is_some_and(|(_, time)| {
-                        let at = arrives(time - self.solver.offset_time);
-                        at <= ticks && at >= ticks - 1
-                    });
-                if !soon_enough {
+                if !in_time(&point, ticks) {
                     continue;
                 }
                 let Some(shot) =
                     self.attempt(target, &point, ticks, splash_tolerance, None, &mut scratch)
                 else {
+                    spot_result = spot_result.max(SpotResult::NoShot);
                     continue;
                 };
                 if arrives(shot.solution.time) < ticks - 1 {
+                    spot_result = spot_result.max(SpotResult::NoShot);
                     continue;
                 }
                 let candidate = Hit {
@@ -680,6 +708,7 @@ impl Search<'_> {
                 let likely = chance_of(&spread_at(ticks), &candidate, hit_reach);
                 if likely > chance + BETTER_BY {
                     (hit, chance) = (candidate, likely);
+                    spot_result = SpotResult::Taken;
                     break;
                 }
             }
@@ -755,6 +784,7 @@ impl Search<'_> {
                 first_chance,
                 futures: ends,
                 futures_len,
+                spot_result: spot_result as u8,
             },
         })
     }
