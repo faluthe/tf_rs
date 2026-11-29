@@ -1,6 +1,10 @@
 //! Prediction datamaps: the fields of an entity prediction saves and restores between commands.
 
-use std::{collections::HashMap, ffi::c_void, sync::Mutex};
+use std::{
+    collections::HashMap,
+    ffi::{CStr, c_char, c_void},
+    sync::Mutex,
+};
 
 use once_cell::sync::Lazy;
 
@@ -44,6 +48,28 @@ fn collect(map: *const DataMap, base_offset: usize, out: &mut Vec<(usize, usize)
         }
         map = m.base;
     }
+}
+
+/// Offset and element count of the field called `name` in a map or its base classes
+pub fn find_field(map: *const c_void, name: &CStr) -> Option<(usize, usize)> {
+    let mut map = map as *const DataMap;
+    while !map.is_null() {
+        let m = unsafe { &*map };
+        for i in 0..m.num_fields.max(0) as usize {
+            unsafe {
+                let td = m.desc.add(i * TYPEDESCRIPTION_SIZE);
+                let field_name = *(td.add(8) as *const *const c_char);
+                if field_name.is_null() || CStr::from_ptr(field_name) != name {
+                    continue;
+                }
+                let offset = *(td.add(16) as *const i32);
+                let count = *(td.add(24) as *const u16);
+                return (offset >= 0).then_some((offset as usize, count as usize));
+            }
+        }
+        map = m.base;
+    }
+    None
 }
 
 type Ranges = &'static [(usize, usize)];
