@@ -1,10 +1,10 @@
 //! How likely a shot is to land where the target really ends up.
 //!
 //! How far off a prediction ends up is modelled as log-normal, its middle growing with how far
-//! ahead it looks. Fitted to prediction.csv against real players: targets standing still, ones
-//! whose last prediction came true and ones not turning are predicted better. Their errors when
-//! being shot at run larger, players dodge what they see coming, so the whole is scaled to the
-//! logged shots' errors.
+//! ahead it looks. Fitted to how far real players being shot at ended up from where the shots
+//! predicted them, in shots.csv and shot_target.csv: slower targets, ones whose last prediction
+//! came true and ones not turning are predicted better. Slow targets less so than ones that aren't
+//! being shot at, they start moving when they see it coming.
 //!
 //! Which way it's off comes from how far they could get each way. An error is spread evenly over
 //! the ways they could get that far, and one further than they can get any way is taken as the
@@ -15,24 +15,22 @@ use super::reach::{DIRECTIONS, Reach, directions};
 use crate::types::Vec3;
 
 /// ln(error + `ERROR_FLOOR`) = BASE + TIME * ln(seconds ahead) + TRACK * ln(track + TRACK_FLOOR)
-///                             + TURNING if turning + STILL if standing still
-const BASE: f32 = 3.795;
-const TIME: f32 = 1.188;
-const TRACK: f32 = 0.221;
-const TURNING: f32 = 0.245;
-const STILL: f32 = -1.019;
+///                             + TURNING if turning + SLOW * how far under `SLOW_SPEED`
+const BASE: f32 = 4.411;
+const TIME: f32 = 1.058;
+const TRACK: f32 = 0.162;
+const TURNING: f32 = 0.142;
+const SLOW: f32 = -0.640;
 const ERROR_FLOOR: f32 = 3.0;
 const TRACK_FLOOR: f32 = 4.0;
-/// Shots' errors over predictions' at the same inputs, in ln
-const SHOT_SCALE: f32 = 0.6;
-/// Spread of shots' ln(error) around the middle
-const SPREAD: f32 = 0.9;
+/// Spread of ln(error) around the middle
+const SPREAD: f32 = 0.876;
 /// Seconds old a prediction the track record was fitted against
 const TRACK_AGE: f32 = 0.3;
 /// Track record taken for targets without one, worse than most
 const UNKNOWN_TRACK: f32 = 30.0;
-/// Slower than this counts as standing still
-const STILL_SPEED: f32 = 50.0;
+/// Speed `SLOW` stops applying at, all of it applies standing still
+const SLOW_SPEED: f32 = 250.0;
 /// Standard normal at the middle of twenty equally likely slices, the error sizes sampled
 const QUANTILES: [f32; 20] = [
     -1.9600, -1.4395, -1.1503, -0.9346, -0.7554, -0.5978, -0.4538, -0.3186, -0.1891, -0.0627,
@@ -54,15 +52,11 @@ fn middle(inputs: &Inputs) -> f32 {
     let track = inputs
         .track
         .map_or(UNKNOWN_TRACK, |(err, age)| err * TRACK_AGE / age.max(0.1));
-    let mut m =
-        BASE + SHOT_SCALE + TIME * inputs.ahead.max(0.01).ln() + TRACK * (track + TRACK_FLOOR).ln();
+    let mut m = BASE + TIME * inputs.ahead.max(0.01).ln() + TRACK * (track + TRACK_FLOOR).ln();
     if inputs.turning {
         m += TURNING;
     }
-    if inputs.speed < STILL_SPEED {
-        m += STILL;
-    }
-    m
+    m + SLOW * (1.0 - inputs.speed / SLOW_SPEED).max(0.0)
 }
 
 /// Where a target could end up, flat from the prediction, each with how likely

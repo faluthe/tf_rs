@@ -224,8 +224,8 @@ mod tests {
             speed: 300.0,
         };
         let spread = Spread::new(&inputs, &Reach::unbounded());
-        // Median error about 75 at half a second
-        let at_median = spread.within(&Vec3::default(), 76.0);
+        // Median error about 67 at half a second
+        let at_median = spread.within(&Vec3::default(), 68.0);
         assert!((0.45..=0.55).contains(&at_median), "{at_median}");
     }
 
