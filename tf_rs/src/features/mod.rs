@@ -6,6 +6,7 @@ pub mod engine_prediction;
 pub mod esp;
 pub mod fake_ping;
 pub mod glow;
+pub mod hit_chance;
 pub mod melee;
 pub mod menu;
 pub mod movement;

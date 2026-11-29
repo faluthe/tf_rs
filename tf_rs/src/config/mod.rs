@@ -587,6 +587,8 @@ struct_with_serialize! {
         /// Key switching between `hit_chance` and `hit_chance_low`
         pub hit_chance_key: KeyConfig,
         pub hit_chance_low: i32,
+        /// Show which hit chance the key has on under the crosshair
+        pub hit_chance_indicator: bool,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
         /// Hold fire on a target until our explosive already on its way to them lands
@@ -643,6 +645,7 @@ impl Default for AimbotConfig {
             hit_chance: 0,
             hit_chance_key: KeyConfig::default(),
             hit_chance_low: 0,
+            hit_chance_indicator: false,
             splash: true,
             wait_for_shot: false,
             auto_detonate: false,

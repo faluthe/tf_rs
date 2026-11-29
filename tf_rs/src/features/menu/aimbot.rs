@@ -118,6 +118,8 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                     nk.slider_int(0, &mut aim.hit_chance_low, 95, 5);
                 },
             );
+            nk.row_dynamic(ROW, 1)
+                .checkbox("Hit chance indicator", &mut aim.hit_chance_indicator);
         } else {
             nk.spacing(1);
             field(nk, &format!("Hit chance ({}%)", aim.hit_chance), |nk| {
