@@ -43,6 +43,7 @@ pub extern "C" fn hk_frame_stage_notify(this: *mut c_void, stage: i32) {
             };
             if simulating {
                 movesim::update();
+                projectile::observe_targets();
             }
             if logging {
                 prediction_log::observe();

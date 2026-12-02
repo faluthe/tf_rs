@@ -6,6 +6,7 @@
 
 mod arcs;
 mod hitchance;
+mod learn;
 mod points;
 mod reach;
 mod solver;
@@ -27,13 +28,14 @@ use crate::{
     interfaces::Interfaces,
     types::{Entity, Hull, Player, UserCmd, Vec3, Weapon, user_cmd::Buttons},
 };
-use hitchance::Spread;
+use hitchance::{Spread, WAYS};
 use points::{SplashSpots, aim_points, floor_spot};
 use reach::{Futures, Reach};
 use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
 
+pub use learn::{load as load_learned, observe as observe_targets, save as save_learned};
 pub use reach::FUTURES;
 pub use tracking::{forget_projectiles, our_projectiles};
 pub use weapon::is_projectile_weapon;
@@ -613,21 +615,28 @@ impl Search<'_> {
                 )
             })
         };
-        let spread_at = |ticks: i32| {
-            let ahead = (lead + ticks) as f32 * tick;
+        let guid = learn::guid(target.index());
+        let model = learn::model(&guid);
+        // Carrying on, then each future, flat from the prediction. Any missing are taken as the
+        // prediction.
+        let ways_at = |ticks: i32| {
             let (predicted, _) = mains[(ticks - 1) as usize];
-            let inputs = hitchance::Inputs {
-                ahead,
-                track: recent,
-                turning: average_yaw != 0.0,
-                speed,
-            };
-            let ways = futures
-                .iter()
-                .flat_map(|f| f.at(ticks))
-                .map(|at| at - predicted);
-            Spread::new(&inputs, ways)
+            let mut ways = [Vec3::default(); WAYS];
+            for (way, at) in ways[1..]
+                .iter_mut()
+                .zip(futures.iter().flat_map(|f| f.at(ticks)))
+            {
+                *way = (at - predicted).to_2d();
+            }
+            ways
         };
+        let inputs_at = |ticks: i32| hitchance::Inputs {
+            ahead: (lead + ticks) as f32 * tick,
+            track: recent,
+            turning: average_yaw != 0.0,
+            speed,
+        };
+        let spread_at = |ticks: i32| Spread::new(&model, &inputs_at(ticks), &ways_at(ticks));
         // Where around their origin a shot at `point` lands near enough to, and how near
         let height = target.maxs().z - target.mins().z;
         let cover = |point: &Vec3, ticks: i32, surface: bool, reach: f32| {
@@ -749,6 +758,21 @@ impl Search<'_> {
         let at = (lead + ticks) as usize;
         let land = start_time + (lead + ticks) as f32 * tick;
         let jump = track::jump(target.index(), start_time, land, &positions[at]);
+        // Learned from once where they really were comes in, only with every future to tell
+        // which way they went
+        if futures
+            .as_ref()
+            .is_some_and(|f| f.at(ticks).count() == FUTURES)
+        {
+            learn::predicted(
+                target.index(),
+                guid.clone(),
+                land,
+                inputs_at(ticks),
+                origin,
+                ways_at(ticks),
+            );
+        }
         let reach = reach_at(ticks)
             .outline
             .iter()
