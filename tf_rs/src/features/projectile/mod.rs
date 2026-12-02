@@ -361,7 +361,7 @@ fn find_target(
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
         min_chance,
-        weigh: aim.log_prediction || aim.shot_stats || aim.shot_notifications,
+        weigh: aim.log_prediction || aim.shot_notifications,
         solver,
     };
 

@@ -1,6 +1,6 @@
 //! Whether the projectile aimbot's shots land. Each shot fired at a player is followed until
-//! its projectile is gone, a hit when the server says it hurt them. Kept as counts for this
-//! game and this life, and told as a notification and a log line with why a miss missed.
+//! its projectile is gone, a hit when the server says it hurt them, and told as a notification
+//! and a log line with why a miss missed.
 
 use std::sync::Mutex;
 
@@ -46,25 +46,6 @@ const FUTURE_NAMES: [&str; projectile::FUTURES] = [
     "target stopped",
 ];
 
-/// Counts over some stretch of play
-#[derive(Clone, Copy, Default)]
-pub struct Stats {
-    pub shots: u32,
-    pub hits: u32,
-    /// Hit chances added up, the hits expected
-    pub chance: f32,
-    pub damage: u32,
-}
-
-impl Stats {
-    fn add(&mut self, hit: bool, chance: f32, damage: i32) {
-        self.shots += 1;
-        self.hits += hit as u32;
-        self.chance += chance;
-        self.damage += damage.max(0) as u32;
-    }
-}
-
 struct Shot {
     prediction: Prediction,
     /// Our tick base when it leaves, the clock the projectile flies on
@@ -73,8 +54,6 @@ struct Shot {
     land_time: f32,
     path: Vec<Vec3>,
     created: f32,
-    life: u32,
-    game: u32,
     projectile: Option<u32>,
     /// Ticks into its flight the projectile was last seen at
     last_k: i32,
@@ -95,43 +74,17 @@ struct Shot {
 struct State {
     shots: Vec<Shot>,
     known: Vec<u32>,
-    life: u32,
-    game: u32,
-    life_stats: Stats,
-    game_stats: Stats,
     in_game: bool,
-    dead: bool,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     shots: Vec::new(),
     known: Vec::new(),
-    life: 0,
-    game: 0,
-    life_stats: Stats {
-        shots: 0,
-        hits: 0,
-        chance: 0.0,
-        damage: 0,
-    },
-    game_stats: Stats {
-        shots: 0,
-        hits: 0,
-        chance: 0.0,
-        damage: 0,
-    },
     in_game: false,
-    dead: true,
 });
 
 fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// This life's counts and this game's
-pub fn stats() -> (Stats, Stats) {
-    let s = state();
-    (s.life_stats, s.game_stats)
 }
 
 static LISTENER: Listener = Listener::new(on_event);
@@ -188,16 +141,12 @@ fn hurt(victim: i32, damage: i32, crit: bool) {
 pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3]) {
     let tick = Interfaces::global_vars().interval_per_tick;
     let land_time = p.start_time + (p.choke + p.latency_ticks + p.ticks) as f32 * tick;
-    let mut state = state();
-    let (life, game) = (state.life, state.game);
-    state.shots.push(Shot {
+    state().shots.push(Shot {
         prediction: *p,
         time: localplayer.curtime(),
         land_time,
         path: path.to_vec(),
         created: Interfaces::global_vars().realtime,
-        life,
-        game,
         projectile: None,
         last_k: -1,
         last_seen: 0.0,
@@ -210,8 +159,8 @@ pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3]) {
     });
 }
 
-/// Start a new game when we've been out of one and a new life when we've been dead, every frame
-pub fn frame(localplayer: Option<&Player>) {
+/// Forget the shots in flight when we leave a game, every frame
+pub fn frame() {
     let in_game = Interfaces::engine_client().is_in_game();
     let mut state = state();
     if !in_game {
@@ -222,18 +171,7 @@ pub fn frame(localplayer: Option<&Player>) {
         }
         return;
     }
-    if !state.in_game {
-        state.in_game = true;
-        state.game += 1;
-        state.game_stats = Stats::default();
-        state.dead = true;
-    }
-    let dead = localplayer.is_none_or(|p| p.is_dead());
-    if state.dead && !dead {
-        state.life += 1;
-        state.life_stats = Stats::default();
-    }
-    state.dead = dead;
+    state.in_game = true;
 }
 
 /// Follow each shot's projectile and target and settle the ones that are done, every update
@@ -323,26 +261,12 @@ pub fn observe() {
         !finished
     });
 
-    let mut lines = Vec::new();
-    for settled in done {
-        if settled.life == state.life {
-            state
-                .life_stats
-                .add(settled.hit(), settled.chance, settled.damage);
-        }
-        if settled.game == state.game {
-            state
-                .game_stats
-                .add(settled.hit(), settled.chance, settled.damage);
-        }
-        lines.push(settled);
-    }
     drop(state);
 
     if !Config::read().aimbot.shot_notifications {
         return;
     }
-    for settled in lines {
+    for settled in done {
         settled.tell();
     }
 }
@@ -353,8 +277,6 @@ struct Settled {
     chance: f32,
     damage: i32,
     crit: bool,
-    life: u32,
-    game: u32,
     /// Why it missed, for a miss
     reason: String,
 }
@@ -372,8 +294,6 @@ impl Settled {
             chance: p.chance,
             damage: shot.damage,
             crit: shot.crit,
-            life: shot.life,
-            game: shot.game,
             reason,
         }
     }
