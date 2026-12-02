@@ -565,8 +565,6 @@ pub struct MoveSim {
     predicted_sim_time: f32,
     predicted_origin: Vec3,
     choke: i32,
-    /// Movement records the prediction had to go on
-    records: usize,
     /// Flat direction pressed towards every tick in place of the inputs they look to be pressing,
     /// zero for nothing
     steer: Option<Vec3>,
@@ -604,7 +602,6 @@ impl MoveSim {
             predicted_sim_time: 0.0,
             predicted_origin: Vec3::default(),
             choke,
-            records: h.records.len(),
             steer: None,
             path: Vec::new(),
         };
@@ -856,19 +853,9 @@ impl MoveSim {
         self.average_yaw
     }
 
-    /// How many of the player's updates were recorded moving, what strafe prediction goes on
-    pub fn records(&self) -> usize {
-        self.records
-    }
-
     /// Ticks run to catch up to now when the sim started
     pub fn choke(&self) -> i32 {
         self.choke
-    }
-
-    /// Average time between the player's updates
-    pub fn predicted_delta(&self) -> f32 {
-        self.predicted_delta
     }
 
     pub fn on_ground(&self) -> bool {

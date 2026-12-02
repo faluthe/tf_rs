@@ -4,8 +4,7 @@
 //! turning 60 or 120 degrees either way, turning back, or stopping. Each is given a share, and
 //! where they really end up is spread around it evenly every way, how far off being log-normal
 //! with its middle growing with how far ahead it looks. Fitted to where real players being shot
-//! at ended up against the futures logged with each shot, in shots.csv and shot_target.csv:
-//! targets with a good track record are likelier to carry on and predicted better, slow ones
+//! at ended up against the futures simulated for each shot: targets with a good track record are likelier to carry on and predicted better, slow ones
 //! less likely to carry on but nearer whichever way they go, and turning ones predicted worse.
 //!
 //! A shot's chance is the share of all that it lands near enough to. The fit is only where the

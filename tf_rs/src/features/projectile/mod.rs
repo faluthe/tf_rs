@@ -21,7 +21,6 @@ use crate::{
     features::{
         aimbot,
         movesim::{MoveSim, Strafe},
-        shot_log,
     },
     globals::{Globals, PredictionPaths, Target},
     helpers,
@@ -74,13 +73,6 @@ const COVER_TRIES: usize = 3;
 const REACH_SLACK: f32 = 8.0;
 const REACH_SLACK_RATE: f32 = 80.0;
 
-/// Traces run by the current search, for the perf log
-static TRACES: atomic::AtomicU32 = atomic::AtomicU32::new(0);
-
-fn count_trace() {
-    TRACES.fetch_add(1, atomic::Ordering::Relaxed);
-}
-
 struct Found {
     index: i32,
     building: bool,
@@ -90,8 +82,8 @@ struct Found {
     /// Chance an explosive lands near enough to throw its target
     knockback: f32,
     paths: PredictionPaths,
-    /// What the shot was worked out from, for the shot log
-    shot: shot_log::Prediction,
+    /// Server time the shot lands at, on the target's clock
+    land_time: f32,
 }
 
 /// A shot that lands where it was aimed
@@ -100,8 +92,6 @@ struct Shot {
     path: Vec<Vec3>,
     /// From the view
     fov: f32,
-    /// Where the projectile starts and how fast it's going
-    launch: (Vec3, Vec3),
 }
 
 /// The shot that lands first at a target, before its chance is worked out
@@ -110,28 +100,10 @@ struct Hit {
     point: Vec3,
     /// Ticks after it leaves that it lands
     ticks: i32,
-    /// Aimed at a spot near the target rather than at them
-    splash: bool,
     /// Explodes, so it blasts them from where it lands even if they aren't where predicted.
     /// Explosives aimed at the body that miss land on whatever is right behind, logged shots
     /// catch the target about as often as ones at the feet.
     surface: bool,
-}
-
-/// How looking for a spot near a target that covers more of where they could get went, for the
-/// shot log. Later ones got further.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum SpotResult {
-    NotLooked,
-    /// None was likelier enough than the first shot
-    NoneLikelier,
-    /// Likelier ones were, but the projectile couldn't land on them as the target got there
-    NoneInTime,
-    /// No floor to aim at under them, or the world was between it and the target
-    NoFloor,
-    /// The projectile couldn't get to the floor there
-    NoShot,
-    Taken,
 }
 
 /// Why a shot at a point was turned down
@@ -189,7 +161,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
             LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
             // Drawn as the key would take it
             let min_chance = if key { hit_chance } else { 0.0 };
-            let (found, _) = timed_search(localplayer, cmd, config, info, min_chance);
+            let (found, _) = find_target(localplayer, cmd, config, info, min_chance);
             if let Some(found) = found {
                 preview(&found.paths);
             }
@@ -197,18 +169,14 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         return;
     }
 
-    let logging = aim.log_prediction;
-    let (found, diagnostics) = timed_search(localplayer, cmd, config, info, min_chance);
+    let (found, waiting) = find_target(localplayer, cmd, config, info, min_chance);
     Globals::write().target = found.as_ref().map(|f| Target {
         target_index: f.index,
         should_headshot: info.headshot && !f.building,
     });
     let Some(found) = found else {
-        if logging {
-            shot_log::no_shot(&diagnostics, can_attack);
-        }
         // Hold fire until our last shot lands rather than waste one
-        if !info.charge && diagnostics.iter().any(|d| d.waiting) {
+        if !info.charge && waiting {
             cmd.buttons &= !ATTACK;
         }
         return;
@@ -229,21 +197,8 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     };
     // Out of ammo the attack does nothing, and mid reload the first press only cuts it short
     let fires = fires && weapon.clip() != 0;
-    let tick = Interfaces::global_vars().interval_per_tick;
-    let s = &found.shot;
     if fires && info.splash && !info.charge {
-        let land_time = s.start_time + (s.choke + s.latency_ticks + s.ticks) as f32 * tick;
-        tracking::record(found.index, land_time, found.time, found.knockback);
-    }
-    // The shot log follows players
-    if logging && fires && !found.building {
-        shot_log::shot(
-            localplayer,
-            &found.shot,
-            &found.paths.projectile,
-            found.time,
-            found.fov,
-        );
+        tracking::record(found.index, found.land_time, found.time, found.knockback);
     }
 
     if aim.draw_prediction && aim.draw_aim_point {
@@ -256,27 +211,6 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         paths.until = now + found.time + helpers::round_trip();
         Globals::write().prediction = Some(paths);
     }
-}
-
-/// `find_target`, timed for the perf log while logging
-fn timed_search(
-    localplayer: &Player,
-    cmd: &UserCmd,
-    config: &Config,
-    info: ProjectileInfo,
-    min_chance: f32,
-) -> (Option<Found>, Vec<shot_log::TargetDiagnostics>) {
-    if !config.aimbot.log_prediction {
-        return find_target(localplayer, cmd, config, info, min_chance);
-    }
-    TRACES.store(0, atomic::Ordering::Relaxed);
-    let started = std::time::Instant::now();
-    let result = find_target(localplayer, cmd, config, info, min_chance);
-    shot_log::search_time(
-        started.elapsed().as_secs_f32() * 1000.0,
-        TRACES.load(atomic::Ordering::Relaxed),
-    );
-    result
 }
 
 /// Seconds a shot that isn't fired stays drawn, long enough to bridge the ticks between searches
@@ -316,13 +250,15 @@ pub fn view_path(localplayer: &Player) -> Option<Vec<Vec3>> {
     Some(path)
 }
 
+/// The shot to take, and whether a target was passed over to wait for one of our shots already
+/// on its way
 fn find_target(
     localplayer: &Player,
     cmd: &UserCmd,
     config: &Config,
     info: ProjectileInfo,
     min_chance: f32,
-) -> (Option<Found>, Vec<shot_log::TargetDiagnostics>) {
+) -> (Option<Found>, bool) {
     let aim = &config.aimbot;
     let tick = Interfaces::global_vars().interval_per_tick;
     let eye = localplayer.eye_pos();
@@ -360,33 +296,25 @@ fn find_target(
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
         min_chance,
-        logging: aim.log_prediction,
         solver,
     };
 
     let mut best: Option<Found> = None;
-    let mut diagnostics = Vec::new();
-    for (center_fov, target) in targets {
-        let mut diag = shot_log::TargetDiagnostics {
-            index: target.index(),
-            fov: center_fov,
-            distance: target.origin().distance_to(&eye),
-            on_ground: target.is_on_ground(),
-            block_kind: -1,
-            ..Default::default()
-        };
+    let mut waiting = false;
+    for (_, target) in targets {
+        let mut diag = Tally::default();
         let wait_for = landings
             .iter()
             .filter(|(t, _)| *t == target.index())
             .map(|(_, land_time)| *land_time)
             .min_by(f32::total_cmp);
-        if let Some(found) = search.target(&target, wait_for, &mut diag) {
-            diagnostics.push(diag);
+        let found = search.target(&target, wait_for, &mut diag);
+        waiting |= diag.waiting;
+        if found.is_some() {
             // Nearest the crosshair goes first, the rest aren't worth simulating
-            best = Some(found);
+            best = found;
             break;
         }
-        diagnostics.push(diag);
     }
 
     // The scan walks every entity, skip it unless buildings are wanted
@@ -404,14 +332,7 @@ fn find_target(
         if center_fov > aim.fov as f32 || best.as_ref().is_some_and(|b| center_fov > b.fov) {
             continue;
         }
-        let mut diag = shot_log::TargetDiagnostics {
-            index,
-            fov: center_fov,
-            distance: center.distance_to(&eye),
-            on_ground: true,
-            block_kind: -1,
-            ..Default::default()
-        };
+        let mut diag = Tally::default();
         let wait_for = landings
             .iter()
             .filter(|(t, _)| *t == index)
@@ -422,9 +343,31 @@ fn find_target(
         {
             best = Some(found);
         }
-        diagnostics.push(diag);
+        waiting |= diag.waiting;
     }
-    (best, diagnostics)
+    (best, waiting)
+}
+
+/// Why shots at a target were turned down, for telling when to stop looking
+#[derive(Clone, Copy, Default)]
+struct Tally {
+    /// Every shot would land after one of ours already on its way
+    waiting: bool,
+    late: u32,
+    bad: u32,
+    blocked: u32,
+    miss: u32,
+}
+
+impl Tally {
+    fn count(&mut self, reject: Reject) {
+        match reject {
+            Reject::Late => self.late += 1,
+            Reject::Bad => self.bad += 1,
+            Reject::Blocked => self.blocked += 1,
+            Reject::Miss => self.miss += 1,
+        }
+    }
 }
 
 /// What the search of each target shares
@@ -441,19 +384,12 @@ struct Search<'a> {
     splash_slack: f32,
     /// Least chance a shot must have to land near enough to the target
     min_chance: f32,
-    /// Shots' chances get logged
-    logging: bool,
 }
 
 impl Search<'_> {
     /// A shot at the first tick `target` can be hit on, with why other shots were turned down
     /// in `diag`. Shots landing at or after `wait_for` aren't taken.
-    fn target(
-        &self,
-        target: &Player,
-        wait_for: Option<f32>,
-        diag: &mut shot_log::TargetDiagnostics,
-    ) -> Option<Found> {
+    fn target(&self, target: &Player, wait_for: Option<f32>, diag: &mut Tally) -> Option<Found> {
         let (info, eye, tick) = (&self.solver.info, self.solver.eye, self.tick);
         // Where the head is from their origin, read before the sim moves them
         let head = info
@@ -469,10 +405,7 @@ impl Search<'_> {
             &target.network_origin(),
             RECENT_HORIZON,
         );
-        let Some(mut sim) = MoveSim::new(target, None, self.strafe) else {
-            diag.no_sim = true;
-            return None;
-        };
+        let mut sim = MoveSim::new(target, None, self.strafe)?;
         let choke = sim.choke();
         // Targets keep moving until the projectile leaves, the sim has already caught up to now
         let latency_ticks = self.latency_ticks;
@@ -523,7 +456,6 @@ impl Search<'_> {
                             shot,
                             point,
                             ticks,
-                            splash: false,
                             surface: info.splash,
                         })
                     });
@@ -554,7 +486,6 @@ impl Search<'_> {
                                         shot,
                                         point: *point,
                                         ticks,
-                                        splash: true,
                                         surface: true,
                                     })
                             });
@@ -570,12 +501,9 @@ impl Search<'_> {
                     && diag.bad == before.bad
                     && diag.miss == before.miss;
                 blocked_ticks = if blocked { blocked_ticks + 1 } else { 0 };
-                if blocked_ticks >= give_up_ticks {
-                    diag.gave_up = 1;
-                    return None;
-                }
-                if self.out_of_reach(&origin, &sim.velocity(), target.max_speed(), ticks) {
-                    diag.gave_up = 2;
+                if blocked_ticks >= give_up_ticks
+                    || self.out_of_reach(&origin, &sim.velocity(), target.max_speed(), ticks)
+                {
                     return None;
                 }
             }
@@ -593,14 +521,13 @@ impl Search<'_> {
         positions.push(sim.origin());
         track::remember(target.index(), start_time, positions.clone());
         let average_yaw = sim.average_yaw();
-        let records = sim.records();
         // Only one sim at a time, the futures need their own
         drop(sim);
         let mut hit = hit?;
 
         // Ticks the sim ran before the shot leaves
         let lead = choke + latency_ticks;
-        let weigh = info.splash || self.min_chance > 0.0 || self.logging;
+        let weigh = info.splash || self.min_chance > 0.0;
         let futures = weigh
             .then(|| Futures::simulate(target, latency_ticks, mains.len()))
             .filter(|f| !f.is_empty());
@@ -661,13 +588,10 @@ impl Search<'_> {
         } else {
             1.0
         };
-        let first_chance = chance;
 
         // Explosives can land beside where they're predicted, nearer the middle of where they
         // could get to, and still catch them whichever way they go
-        let mut spot_result = SpotResult::NotLooked;
         if weigh && self.use_splash && info.splash && !info.charge {
-            spot_result = SpotResult::NoneLikelier;
             // Landing about when they get there, not long before
             let arrives = |time: f32| (time / tick) as i32 + 1;
             let in_time = |point: &Vec3, ticks: i32| {
@@ -695,20 +619,18 @@ impl Search<'_> {
                     }
                     // Earlier ticks always look likelier, they're only worth trying if the
                     // projectile gets there by then. Checked here, before the best are picked.
-                    spot_result = SpotResult::NoneInTime;
                     if in_time(&(predicted + spot), ticks) {
                         tries.push((likely, ticks, predicted + spot));
                     }
                 }
             }
             tries.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let mut scratch = shot_log::TargetDiagnostics::default();
+            let mut scratch = Tally::default();
             for (_, ticks, spot) in tries.into_iter().take(COVER_TRIES) {
                 let (predicted, _) = mains[(ticks - 1) as usize];
                 let localplayer = self.solver.localplayer;
                 let Some(point) = floor_spot(localplayer, spot, &predicted, target, info, &eye)
                 else {
-                    spot_result = spot_result.max(SpotResult::NoFloor);
                     continue;
                 };
                 if !in_time(&point, ticks) {
@@ -717,30 +639,25 @@ impl Search<'_> {
                 let Some(shot) =
                     self.attempt(target, &point, ticks, splash_tolerance, None, &mut scratch)
                 else {
-                    spot_result = spot_result.max(SpotResult::NoShot);
                     continue;
                 };
                 if arrives(shot.solution.time) < ticks - 1 {
-                    spot_result = spot_result.max(SpotResult::NoShot);
                     continue;
                 }
                 let candidate = Hit {
                     shot,
                     point,
                     ticks,
-                    splash: true,
                     surface: true,
                 };
                 let likely = chance_of(&spread_at(ticks), &candidate, hit_reach);
                 if likely > chance + BETTER_BY {
                     (hit, chance) = (candidate, likely);
-                    spot_result = SpotResult::Taken;
                     break;
                 }
             }
         }
         if chance < self.min_chance {
-            diag.gave_up = 3;
             return None;
         }
         let knockback = if weigh && info.splash {
@@ -754,10 +671,9 @@ impl Search<'_> {
         };
 
         let ticks = hit.ticks;
-        let (origin, on_ground) = mains[(ticks - 1) as usize];
+        let (origin, _) = mains[(ticks - 1) as usize];
         let at = (lead + ticks) as usize;
         let land = start_time + (lead + ticks) as f32 * tick;
-        let jump = track::jump(target.index(), start_time, land, &positions[at]);
         // Learned from once where they really were comes in, only with every future to tell
         // which way they went
         if futures
@@ -779,15 +695,6 @@ impl Search<'_> {
             .map(|p| origin + *p)
             .collect();
         let blast = hit.surface.then_some((hit.point, hit_reach));
-        let mut ends = [Vec3::default(); FUTURES];
-        let mut futures_len = 0;
-        for (end, at) in ends
-            .iter_mut()
-            .zip(futures.iter().flat_map(|f| f.at(ticks)))
-        {
-            *end = (at - origin).to_2d();
-            futures_len += 1;
-        }
         Some(Found {
             index: target.index(),
             building: false,
@@ -802,31 +709,7 @@ impl Search<'_> {
                 blast,
                 until: 0.0,
             },
-            shot: shot_log::Prediction {
-                target: target.index(),
-                start_time,
-                choke,
-                latency_ticks,
-                ticks,
-                origin,
-                point: hit.point,
-                splash: hit.splash,
-                target_on_ground: on_ground,
-                launch: hit.shot.launch,
-                gravity: info.gravity,
-                drag: info.drag,
-                records,
-                average_yaw,
-                target_speed: speed,
-                recent_err: recent.map_or(-1.0, |r| r.0),
-                recent_age: recent.map_or(-1.0, |r| r.1),
-                jump: jump.unwrap_or(-1.0),
-                chance,
-                first_chance,
-                futures: ends,
-                futures_len,
-                spot_result: spot_result as u8,
-            },
+            land_time: land,
         })
     }
 
@@ -858,7 +741,7 @@ impl Search<'_> {
         building: &Entity,
         index: i32,
         wait_for: Option<f32>,
-        diag: &mut shot_log::TargetDiagnostics,
+        diag: &mut Tally,
     ) -> Option<Found> {
         let (info, tick) = (&self.solver.info, self.tick);
         let (origin, mins, maxs) = (building.origin(), building.mins(), building.maxs());
@@ -890,7 +773,7 @@ impl Search<'_> {
                 }
             };
             self.attempt(building, point, ticks, tolerance, Some(&target_box), diag)
-                .map(|hit| (hit, *point, ticks, false))
+                .map(|hit| (hit, ticks))
         });
         let hit = direct.or_else(|| {
             if !self.use_splash {
@@ -907,10 +790,10 @@ impl Search<'_> {
                     };
                     let ticks = (solution.time / tick) as i32 + 1;
                     self.attempt(building, point, ticks, tolerance + 4.0, None, diag)
-                        .map(|hit| (hit, *point, ticks, true))
+                        .map(|hit| (hit, ticks))
                 })
         });
-        let (shot, point, ticks, splash) = hit?;
+        let (shot, ticks) = hit?;
 
         let land_time = start_time + (latency_ticks + ticks) as f32 * tick;
         if wait_for.is_some_and(|w| land_time >= w) {
@@ -931,29 +814,7 @@ impl Search<'_> {
                 blast: None,
                 until: 0.0,
             },
-            shot: shot_log::Prediction {
-                target: index,
-                start_time,
-                choke: 0,
-                latency_ticks,
-                ticks,
-                origin,
-                point,
-                splash,
-                target_on_ground: true,
-                launch: shot.launch,
-                gravity: info.gravity,
-                drag: info.drag,
-                // Buildings don't move
-                records: 0,
-                average_yaw: 0.0,
-                target_speed: 0.0,
-                recent_err: -1.0,
-                recent_age: -1.0,
-                jump: -1.0,
-                chance: 1.0,
-                ..Default::default()
-            },
+            land_time,
         })
     }
 
@@ -966,7 +827,7 @@ impl Search<'_> {
         ticks: i32,
         tolerance: f32,
         predicted: Option<&Hull>,
-        diag: &mut shot_log::TargetDiagnostics,
+        diag: &mut Tally,
     ) -> Option<Shot> {
         let solver = &self.solver;
         // Straight flights the world surely blocks are turned down before working out which way
@@ -1010,7 +871,6 @@ impl Search<'_> {
                         solution,
                         path,
                         fov,
-                        launch,
                     })
                 });
                 match shot {
@@ -1022,11 +882,6 @@ impl Search<'_> {
             Solve::Bad => Reject::Bad,
             Solve::Blocked => Reject::Blocked,
         };
-        if let (Reject::Blocked, Some(b)) = (reject, solver.last_block.take()) {
-            diag.block_kind = b.kind as i8;
-            diag.block_along = b.along;
-            diag.block_gap = b.gap;
-        }
         diag.count(reject);
         None
     }

@@ -69,15 +69,3 @@ pub(super) fn recent_error(
     let predicted = at(made, time)?;
     Some((predicted.distance_to(actual), time - made.start_time))
 }
-
-/// How far the newest prediction made from an update before `start_time` had target `index` at
-/// simulation time `time` from `position`. How much the latest update moved the prediction.
-pub(super) fn jump(index: i32, start_time: f32, time: f32, position: &Vec3) -> Option<f32> {
-    let tracks = TRACKS.lock().unwrap();
-    let made = tracks
-        .get(&index)?
-        .iter()
-        .rev()
-        .find(|m| m.start_time < start_time)?;
-    Some(at(made, time)?.distance_to(position))
-}
