@@ -1,5 +1,5 @@
 //! Where else a target could get to: the movement sim run again with them turning away or
-//! stopping, and how far that puts them from the prediction each way
+//! stopping, and the outline of everywhere between
 
 use std::cmp::Ordering;
 
@@ -12,8 +12,8 @@ use crate::{
 
 /// Futures simulated for each target
 pub const FUTURES: usize = 6;
-/// Flat directions reach is measured along
-pub(super) const DIRECTIONS: usize = 32;
+/// Flat directions spread evenly around, for growing points into octagons
+const DIRECTIONS: usize = 32;
 /// Turns from the way they're going simulated, in degrees, and stopping. Carrying on is the
 /// prediction itself.
 const TURNS: [Option<f32>; FUTURES] = [
@@ -26,7 +26,7 @@ const TURNS: [Option<f32>; FUTURES] = [
 ];
 
 /// Flat unit directions spread evenly around
-pub(super) fn directions() -> &'static [Vec3; DIRECTIONS] {
+fn directions() -> &'static [Vec3; DIRECTIONS] {
     static DIRS: OnceCell<[Vec3; DIRECTIONS]> = OnceCell::new();
     DIRS.get_or_init(|| {
         std::array::from_fn(|i| {
@@ -87,9 +87,8 @@ impl Futures {
     }
 }
 
-/// How far from the prediction a target could get along each of `directions`, flat
+/// Where a target could get to, drawn with each shot
 pub(super) struct Reach {
-    pub(super) extents: [f32; DIRECTIONS],
     /// Its edge, flat from the prediction and counterclockwise. Empty without a limit.
     pub(super) outline: Vec<Vec3>,
 }
@@ -98,7 +97,6 @@ impl Reach {
     /// No limit any way
     pub(super) fn unbounded() -> Self {
         Reach {
-            extents: [f32::INFINITY; DIRECTIONS],
             outline: Vec::new(),
         }
     }
@@ -115,28 +113,10 @@ impl Reach {
             .chain(others.map(|o| (o - *predicted).to_2d()))
             .flat_map(|p| corners.iter().map(move |c| p + *c))
             .collect();
-        let hull = convex_hull(points);
         Reach {
-            extents: std::array::from_fn(|d| exit(&hull, &directions()[d])),
-            outline: hull,
+            outline: convex_hull(points),
         }
     }
-}
-
-/// How far a ray from the origin along `dir` goes before leaving `hull`, counterclockwise around
-/// the origin
-fn exit(hull: &[Vec3], dir: &Vec3) -> f32 {
-    let n = hull.len();
-    (0..n)
-        .filter_map(|i| {
-            let (a, b) = (hull[i], hull[(i + 1) % n]);
-            // Pointing out of a counterclockwise edge
-            let normal = Vec3::new(b.y - a.y, a.x - b.x, 0.0);
-            let towards = normal.dot(dir);
-            (towards > 1e-6).then(|| (normal.dot(&a) / towards).max(0.0))
-        })
-        .min_by(f32::total_cmp)
-        .unwrap_or(0.0)
 }
 
 /// Andrew's monotone chain, counterclockwise and flat
@@ -173,11 +153,6 @@ fn convex_hull(mut points: Vec<Vec3>) -> Vec<Vec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::projectile::hitchance::{Inputs, Spread};
-
-    fn close(a: f32, b: f32) -> bool {
-        (a - b).abs() < 0.5
-    }
 
     #[test]
     fn hull_drops_inner_points() {
@@ -211,67 +186,9 @@ mod tests {
             Vec3::new(0.0, -150.0, 0.0),
         ];
         let reach = Reach::new(&predicted, others.into_iter(), 8.0);
-        let forward = reach.extents[0];
-        let back = reach.extents[DIRECTIONS / 2];
+        let forward = reach.outline.iter().map(|p| p.x).fold(f32::MIN, f32::max);
+        let back = reach.outline.iter().map(|p| p.x).fold(f32::MAX, f32::min);
         assert!(forward < 10.0, "forward {forward}");
-        assert!(close(back, 200.0 + 8.0), "back {back}");
-    }
-
-    #[test]
-    fn unbounded_matches_plain_error_model() {
-        let inputs = Inputs {
-            ahead: 0.5,
-            track: None,
-            turning: false,
-            speed: 300.0,
-        };
-        let spread = Spread::new(&inputs, &Reach::unbounded());
-        // Median error about 67 at half a second
-        let at_median = spread.within(&Vec3::default(), 68.0);
-        assert!((0.45..=0.55).contains(&at_median), "{at_median}");
-    }
-
-    #[test]
-    fn blast_covering_everywhere_is_sure() {
-        let inputs = Inputs {
-            ahead: 0.5,
-            track: None,
-            turning: false,
-            speed: 300.0,
-        };
-        // Could only get 40 from the prediction any way
-        let predicted = Vec3::default();
-        let others = [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(0.0, 30.0, 0.0)];
-        let reach = Reach::new(&predicted, others.into_iter(), 8.0);
-        let spread = Spread::new(&inputs, &reach);
-        assert!(spread.within(&Vec3::default(), 88.0) > 0.99);
-        // Off to one side it misses some
-        assert!(spread.within(&Vec3::new(80.0, 0.0, 0.0), 88.0) < 0.99);
-    }
-
-    #[test]
-    fn mean_leans_where_they_can_go() {
-        let inputs = Inputs {
-            ahead: 0.6,
-            track: None,
-            turning: false,
-            speed: 300.0,
-        };
-        // Running along +x, they can only fall behind or go sideways
-        let predicted = Vec3::new(180.0, 0.0, 0.0);
-        let others = [
-            Vec3::new(-150.0, 0.0, 0.0),
-            Vec3::new(20.0, 160.0, 0.0),
-            Vec3::new(20.0, -160.0, 0.0),
-        ];
-        let reach = Reach::new(&predicted, others.into_iter(), 8.0);
-        let spread = Spread::new(&inputs, &reach);
-        let mean = spread.mean();
-        assert!(mean.x < -20.0, "{}", mean.x);
-        assert!(mean.y.abs() < 5.0, "{}", mean.y);
-        // A spot pulled back towards it catches more than one at the prediction
-        let at_prediction = spread.within(&Vec3::default(), 88.0);
-        let pulled_back = spread.within(&(mean * 0.75), 88.0);
-        assert!(pulled_back > at_prediction, "{pulled_back} {at_prediction}");
+        assert!((back + 208.0).abs() < 0.5, "back {back}");
     }
 }

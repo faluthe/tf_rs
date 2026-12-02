@@ -615,14 +615,15 @@ impl Search<'_> {
         };
         let spread_at = |ticks: i32| {
             let ahead = (lead + ticks) as f32 * tick;
-            let reach = reach_at(ticks);
+            let (predicted, _) = mains[(ticks - 1) as usize];
             let inputs = hitchance::Inputs {
                 ahead,
                 track: recent,
                 turning: average_yaw != 0.0,
                 speed,
             };
-            Spread::new(&inputs, &reach)
+            let ways = futures.iter().flat_map(|f| f.at(ticks)).map(|at| at - predicted);
+            Spread::new(&inputs, ways)
         };
         // Where around their origin a shot at `point` lands near enough to, and how near
         let height = target.maxs().z - target.mins().z;
