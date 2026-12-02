@@ -58,9 +58,6 @@ struct_with_serialize! {
         /// Top left of the newest notification once it has slid in, in pixels
         pub notifications_x: i32,
         pub notifications_y: i32,
-        /// Top left of the projectile stats panel, in pixels
-        pub shot_stats_x: i32,
-        pub shot_stats_y: i32,
     }
 }
 
@@ -69,8 +66,6 @@ impl Default for LayoutConfig {
         LayoutConfig {
             notifications_x: 60,
             notifications_y: 300,
-            shot_stats_x: 20,
-            shot_stats_y: 120,
         }
     }
 }
@@ -631,8 +626,6 @@ struct_with_serialize! {
         pub aim_point_color: Color,
         /// Write how far movement prediction is off to prediction.csv
         pub log_prediction: bool,
-        /// Panel of projectile hits and misses this game and life
-        pub shot_stats: bool,
         /// A notification and log line for each projectile shot, hit or miss
         pub shot_notifications: bool,
     }
@@ -685,7 +678,6 @@ impl Default for AimbotConfig {
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
             log_prediction: false,
-            shot_stats: false,
             shot_notifications: false,
         }
     }

@@ -18,7 +18,6 @@ pub mod preview;
 pub mod projectile;
 pub mod shot_feed;
 pub mod shot_log;
-pub mod shot_stats;
 pub mod spectator_list;
 pub mod sticky;
 pub mod theme;
