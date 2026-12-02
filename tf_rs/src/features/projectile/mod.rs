@@ -577,7 +577,14 @@ impl Search<'_> {
                     if in_window {
                         splash_ticks += 1;
                         hit = spots
-                            .near(self.solver.localplayer, origin, target, info, &eye)
+                            .near(
+                                self.solver.localplayer,
+                                origin,
+                                sim.velocity().length() * tick,
+                                target,
+                                info,
+                                &eye,
+                            )
                             .iter()
                             .find_map(|point| {
                                 self.attempt(target, point, ticks, splash_tolerance, None, diag)
@@ -904,7 +911,7 @@ impl Search<'_> {
             let eye = self.solver.eye;
             let localplayer = self.solver.localplayer;
             SplashSpots::default()
-                .near(localplayer, origin, building, info, &eye)
+                .near(localplayer, origin, 0.0, building, info, &eye)
                 .iter()
                 .find_map(|point| {
                     let Solve::Good(solution) = self.solver.solve(point, self.max_ticks) else {
