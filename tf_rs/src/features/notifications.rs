@@ -129,7 +129,10 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
 
     let (screen_w, screen_h) = Interfaces::engine_client().get_screen_size();
     let (screen_w, screen_h) = (screen_w as f32, screen_h as f32);
-    let (left, top) = (config.layout.notifications_x, config.layout.notifications_y);
+    let (left, top) = (
+        config.layout.notifications_x as f32,
+        config.layout.notifications_y as f32,
+    );
     let mut moved = None;
     let area = Rect {
         x: left,

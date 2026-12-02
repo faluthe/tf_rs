@@ -47,10 +47,10 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     if stats_moved.is_some() || notifications_moved.is_some() {
         let layout = &mut Config::write().layout;
         if let Some((x, y)) = stats_moved {
-            (layout.shot_stats_x, layout.shot_stats_y) = (x.round(), y.round());
+            (layout.shot_stats_x, layout.shot_stats_y) = (x.round() as i32, y.round() as i32);
         }
         if let Some((x, y)) = notifications_moved {
-            (layout.notifications_x, layout.notifications_y) = (x.round(), y.round());
+            (layout.notifications_x, layout.notifications_y) = (x.round() as i32, y.round() as i32);
         }
     }
 

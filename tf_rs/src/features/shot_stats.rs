@@ -50,7 +50,10 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
     let (life, game) = shot_feed::stats();
     let (life, game) = (column(&life), column(&game));
 
-    let (x, y) = (config.layout.shot_stats_x, config.layout.shot_stats_y);
+    let (x, y) = (
+        config.layout.shot_stats_x as f32,
+        config.layout.shot_stats_y as f32,
+    );
     let bounds = Rect {
         x,
         y,

@@ -56,21 +56,21 @@ struct_with_serialize! {
     #[derive(Clone)]
     pub struct LayoutConfig {
         /// Top left of the newest notification once it has slid in, in pixels
-        pub notifications_x: f32,
-        pub notifications_y: f32,
+        pub notifications_x: i32,
+        pub notifications_y: i32,
         /// Top left of the projectile stats panel, in pixels
-        pub shot_stats_x: f32,
-        pub shot_stats_y: f32,
+        pub shot_stats_x: i32,
+        pub shot_stats_y: i32,
     }
 }
 
 impl Default for LayoutConfig {
     fn default() -> Self {
         LayoutConfig {
-            notifications_x: 60.0,
-            notifications_y: 300.0,
-            shot_stats_x: 20.0,
-            shot_stats_y: 120.0,
+            notifications_x: 60,
+            notifications_y: 300,
+            shot_stats_x: 20,
+            shot_stats_y: 120,
         }
     }
 }
