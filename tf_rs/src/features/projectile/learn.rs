@@ -12,7 +12,7 @@
 //! over from the fit. Each player's is kept by their GUID until the game closes.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     env, fs,
     path::PathBuf,
     sync::Mutex,
@@ -40,6 +40,8 @@ const SAMPLE_GAP: f32 = 0.1;
 /// move between them before it counts as teleporting
 const UPDATE_GAP: f32 = 0.1;
 const TELEPORT_SPEED: f32 = 2000.0;
+/// Newest samples the calibration readout compares chances against hits over
+const CALIBRATION_WINDOW: usize = 200;
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 const FILE: &str = ".tf_rs_hitchance.cfg";
 /// First line of the file, changed whenever what's in it changes
@@ -54,6 +56,8 @@ struct Sample {
     predicted: Vec3,
     /// Each way, flat from `predicted`
     ways: [Vec3; WAYS],
+    /// What the shot covered, flat from `predicted`, and its chance of catching them
+    aim: (Vec3, f32, f32),
 }
 
 /// What's learned for everyone, older samples counting less
@@ -81,6 +85,8 @@ struct Learner {
     model: Option<Model>,
     changed: bool,
     saved: Option<Instant>,
+    /// Chance and whether it caught them, newest last
+    calibration: VecDeque<(f32, bool)>,
 }
 
 static LEARNER: Lazy<Mutex<Learner>> = Lazy::new(Default::default);
@@ -123,6 +129,7 @@ pub(super) fn predicted(
     inputs: Inputs,
     predicted: Vec3,
     ways: [Vec3; WAYS],
+    aim: (Vec3, f32, f32),
 ) {
     let mut learner = LEARNER.lock().unwrap();
     let pending = learner.pending.entry(index).or_default();
@@ -138,6 +145,7 @@ pub(super) fn predicted(
         inputs,
         predicted,
         ways,
+        aim,
     });
 }
 
@@ -176,7 +184,7 @@ pub fn observe() {
             if s.land > last_time && gap <= UPDATE_GAP && !teleported {
                 let real = last_origin + (origin - last_origin) * ((s.land - last_time) / gap);
                 let offset = (real - s.predicted).to_2d();
-                ready.push((std::mem::take(&mut s.guid), s.inputs, offset, s.ways));
+                ready.push((std::mem::take(&mut s.guid), s.inputs, offset, s.ways, s.aim));
             }
             false
         });
@@ -189,11 +197,16 @@ pub fn observe() {
             continue;
         }
         let guid = self::guid(index);
-        for (sample_guid, inputs, offset, ways) in ready {
+        for (sample_guid, inputs, offset, ways, (center, radius, chance)) in ready {
             // The slot went to someone else
             if sample_guid != guid {
                 continue;
             }
+            let caught = (offset - center).length_2d() <= radius;
+            if learner.calibration.len() == CALIBRATION_WINDOW {
+                learner.calibration.pop_front();
+            }
+            learner.calibration.push_back((chance, caught));
             learner.learn(&sample_guid, &inputs, &ways, &offset);
         }
     }
@@ -407,6 +420,18 @@ pub fn load() {
     );
     learner.shared = shared;
     learner.model = None;
+}
+
+/// Average chance and share caught over the newest samples, and how many
+pub fn calibration() -> Option<(f32, f32, usize)> {
+    let learner = LEARNER.lock().unwrap();
+    let n = learner.calibration.len();
+    if n == 0 {
+        return None;
+    }
+    let chance: f32 = learner.calibration.iter().map(|(c, _)| c).sum();
+    let caught = learner.calibration.iter().filter(|(_, c)| *c).count();
+    Some((chance / n as f32, caught as f32 / n as f32, n))
 }
 
 /// Save what's been learned, if anything new was

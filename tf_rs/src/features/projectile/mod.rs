@@ -34,7 +34,9 @@ use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
 
-pub use learn::{load as load_learned, observe as observe_targets, save as save_learned};
+pub use learn::{
+    calibration, load as load_learned, observe as observe_targets, save as save_learned,
+};
 pub use reach::FUTURES;
 pub use tracking::{forget_projectiles, our_projectiles};
 pub use weapon::is_projectile_weapon;
@@ -680,6 +682,7 @@ impl Search<'_> {
             .as_ref()
             .is_some_and(|f| f.at(ticks).count() == FUTURES)
         {
+            let (center, radius) = cover(&hit.point, ticks, hit.surface, hit_reach);
             learn::predicted(
                 target.index(),
                 guid.clone(),
@@ -687,6 +690,7 @@ impl Search<'_> {
                 inputs_at(ticks),
                 origin,
                 ways_at(ticks),
+                (center, radius, chance),
             );
         }
         let reach = reach_at(ticks)
