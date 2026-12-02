@@ -622,7 +622,10 @@ impl Search<'_> {
                 turning: average_yaw != 0.0,
                 speed,
             };
-            let ways = futures.iter().flat_map(|f| f.at(ticks)).map(|at| at - predicted);
+            let ways = futures
+                .iter()
+                .flat_map(|f| f.at(ticks))
+                .map(|at| at - predicted);
             Spread::new(&inputs, ways)
         };
         // Where around their origin a shot at `point` lands near enough to, and how near
