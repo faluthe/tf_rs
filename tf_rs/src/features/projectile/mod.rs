@@ -522,7 +522,6 @@ impl Search<'_> {
             paths: PredictionPaths {
                 player: positions[..=at].to_vec(),
                 projectile: hit.shot.path,
-                reach: Vec::new(),
                 blast,
                 until: 0.0,
             },
@@ -627,7 +626,6 @@ impl Search<'_> {
             paths: PredictionPaths {
                 player: Vec::new(),
                 projectile: shot.path,
-                reach: Vec::new(),
                 blast: None,
                 until: 0.0,
             },
