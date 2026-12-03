@@ -523,6 +523,7 @@ impl Search<'_> {
         positions.push(sim.origin());
         track::remember(target.index(), start_time, positions.clone());
         let average_yaw = sim.average_yaw();
+        let steady = sim.hit_chance();
         // Only one sim at a time, the futures need their own
         drop(sim);
         let mut hit = hit?;
@@ -659,7 +660,7 @@ impl Search<'_> {
                 }
             }
         }
-        if chance < self.min_chance {
+        if steady < self.min_chance {
             return None;
         }
         let knockback = if weigh && info.splash {

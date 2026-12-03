@@ -13,10 +13,15 @@ pub struct GlobalVars {
     _network_protocol: i32,
 }
 
+/// Nearest tick to `time`, with ticks `interval` seconds apart
+pub fn time_to_ticks(time: f32, interval: f32) -> i32 {
+    (0.5 + time / interval) as i32
+}
+
 impl GlobalVars {
     /// Nearest tick to `time`
     pub fn time_to_ticks(&self, time: f32) -> i32 {
-        (0.5 + time / self.interval_per_tick) as i32
+        time_to_ticks(time, self.interval_per_tick)
     }
 
     pub fn ticks_to_time(&self, ticks: i32) -> f32 {
