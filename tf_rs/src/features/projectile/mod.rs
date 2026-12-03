@@ -5,12 +5,9 @@
 //! blast would reach them from.
 
 mod arcs;
-mod hitchance;
-mod learn;
+mod calibrate;
 mod points;
-mod reach;
 mod solver;
-mod track;
 mod tracking;
 mod weapon;
 
@@ -27,17 +24,12 @@ use crate::{
     interfaces::Interfaces,
     types::{Entity, Hull, Player, UserCmd, Vec3, Weapon, user_cmd::Buttons},
 };
-use hitchance::{Spread, WAYS};
-use points::{SplashSpots, aim_points, floor_spot};
-use reach::{Futures, Reach};
+use points::{SplashSpots, aim_points};
 use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
 
-pub use learn::{
-    calibration, load as load_learned, observe as observe_targets, save as save_learned,
-};
-pub use reach::FUTURES;
+pub use calibrate::{calibration, observe as observe_targets};
 pub use tracking::{forget_projectiles, our_projectiles};
 pub use weapon::is_projectile_weapon;
 
@@ -55,25 +47,10 @@ const CLOSING_SCALE: f32 = 1.25;
 const CLOSING_EXTRA: f32 = 100.0;
 /// Furthest an aim point can be from the middle of a target sideways, the box corner plus some
 const AIM_REACH: f32 = 48.0;
-/// How old a prediction a target's track record compares against, in seconds
-const RECENT_HORIZON: f32 = 0.25;
-/// Share of the blast radius that still throws a target hard enough to spoil the next prediction
-const KNOCKBACK_REACH: f32 = 0.75;
 /// Share of the blast radius that still does enough damage to count as a hit
 const HIT_REACH: f32 = 0.6;
 /// Half the width of a player's box, how far off a direct hit can land
 const BODY_RADIUS: f32 = 24.0;
-/// Ticks the target is simulated past the first shot that lands, and how many before it shots
-/// at spots near them are looked for at, for ones landing a little later or sooner
-const LATER_TICKS: i32 = 4;
-const EARLIER_TICKS: i32 = 3;
-/// How much likelier than the first shot one at a spot near the target has to be to take it
-const BETTER_BY: f32 = 0.03;
-/// Spots near the target tried at most
-const COVER_TRIES: usize = 3;
-/// How far the futures can be off where the target really gets to, and that more per second
-const REACH_SLACK: f32 = 8.0;
-const REACH_SLACK_RATE: f32 = 80.0;
 
 struct Found {
     index: i32,
@@ -400,13 +377,6 @@ impl Search<'_> {
             .flatten()
             .map(|head| head - target.origin());
         let start_time = target.simulation_time();
-        let speed = target.velocity().length_2d();
-        let recent = track::recent_error(
-            target.index(),
-            start_time,
-            &target.network_origin(),
-            RECENT_HORIZON,
-        );
         let mut sim = MoveSim::new(target, None, self.strafe)?;
         let choke = sim.choke();
         // Targets keep moving until the projectile leaves, the sim has already caught up to now
@@ -421,9 +391,8 @@ impl Search<'_> {
         let mut spots = SplashSpots::default();
         let give_up_ticks = (BLOCKED_GIVE_UP / tick).ceil() as i32;
         let mut blocked_ticks = 0;
-        // Where the server will have them and whether they're on the ground, each tick from the
-        // shot leaving
-        let mut mains: Vec<(Vec3, bool)> = Vec::new();
+        // Where the server will have them each tick from the shot leaving
+        let mut mains: Vec<Vec3> = Vec::new();
         let mut search = || {
             for ticks in 1..=self.max_ticks {
                 let land_time = start_time + (choke + latency_ticks + ticks) as f32 * tick;
@@ -434,7 +403,7 @@ impl Search<'_> {
                 sim.run_tick();
                 let origin = sim.predicted_origin();
                 let on_ground = sim.on_ground();
-                mains.push((origin, on_ground));
+                mains.push(origin);
                 let target_box = Hull {
                     origin,
                     mins: target.mins(),
@@ -512,193 +481,36 @@ impl Search<'_> {
             None
         };
         let hit = search();
-        // A little further, for shots at spots near them that land later
-        if let Some(hit) = &hit {
-            for _ in 0..LATER_TICKS.min(self.max_ticks - hit.ticks) {
-                sim.run_tick();
-                mains.push((sim.predicted_origin(), sim.on_ground()));
-            }
-        }
         let mut positions = sim.path.clone();
         positions.push(sim.origin());
-        track::remember(target.index(), start_time, positions.clone());
-        let average_yaw = sim.average_yaw();
-        let steady = sim.hit_chance();
-        // Only one sim at a time, the futures need their own
+        let chance = sim.hit_chance();
         drop(sim);
-        let mut hit = hit?;
+        let hit = hit?;
+        if chance < self.min_chance {
+            return None;
+        }
 
         // Ticks the sim ran before the shot leaves
         let lead = choke + latency_ticks;
-        let weigh = info.splash || self.min_chance > 0.0;
-        let futures = weigh
-            .then(|| Futures::simulate(target, latency_ticks, mains.len()))
-            .filter(|f| !f.is_empty());
-        let reach_at = |ticks: i32| {
-            let (predicted, _) = mains[(ticks - 1) as usize];
-            let ahead = (lead + ticks) as f32 * tick;
-            futures.as_ref().map_or_else(Reach::unbounded, |f| {
-                Reach::new(
-                    &predicted,
-                    f.at(ticks),
-                    REACH_SLACK + REACH_SLACK_RATE * ahead,
-                )
-            })
-        };
-        let guid = learn::guid(target.index());
-        let model = learn::model(&guid);
-        // Carrying on, then each future, flat from the prediction. Any missing are taken as the
-        // prediction.
-        let ways_at = |ticks: i32| {
-            let (predicted, _) = mains[(ticks - 1) as usize];
-            let mut ways = [Vec3::default(); WAYS];
-            for (way, at) in ways[1..]
-                .iter_mut()
-                .zip(futures.iter().flat_map(|f| f.at(ticks)))
-            {
-                *way = (at - predicted).to_2d();
-            }
-            ways
-        };
-        let inputs_at = |ticks: i32| hitchance::Inputs {
-            ahead: (lead + ticks) as f32 * tick,
-            track: recent,
-            turning: average_yaw != 0.0,
-            speed,
-        };
-        let spread_at = |ticks: i32| Spread::new(&model, &inputs_at(ticks), &ways_at(ticks));
-        // Where around their origin a shot at `point` lands near enough to, and how near
-        let height = target.maxs().z - target.mins().z;
-        let cover = |point: &Vec3, ticks: i32, surface: bool, reach: f32| {
-            let (predicted, _) = mains[(ticks - 1) as usize];
-            let center = (*point - predicted).to_2d();
-            if !surface {
-                return (center, BODY_RADIUS + info.hull);
-            }
-            // Blasts reach from the nearer of the origin and the middle
-            let dz = (point.z - predicted.z)
-                .abs()
-                .min((point.z - predicted.z - height / 2.0).abs());
-            (center, (reach * reach - dz * dz).max(0.0).sqrt())
-        };
-        let hit_reach = info.splash_radius * HIT_REACH;
-        let chance_of = |spread: &Spread, hit: &Hit, reach: f32| {
-            let (center, radius) = cover(&hit.point, hit.ticks, hit.surface, reach);
-            spread.within(&center, radius)
-        };
-        let mut chance = if weigh {
-            chance_of(&spread_at(hit.ticks), &hit, hit_reach)
-        } else {
-            1.0
-        };
-
-        // Explosives can land beside where they're predicted, nearer the middle of where they
-        // could get to, and still catch them whichever way they go
-        if weigh && self.use_splash && info.splash && !info.charge {
-            // Landing about when they get there, not long before
-            let arrives = |time: f32| (time / tick) as i32 + 1;
-            let in_time = |point: &Vec3, ticks: i32| {
-                self.solver
-                    .trajectory(&eye, point)
-                    .is_some_and(|(_, time)| {
-                        let at = arrives(time - self.solver.offset_time);
-                        at <= ticks && at >= ticks - 1
-                    })
-            };
-            let first = (hit.ticks - EARLIER_TICKS).max(1);
-            let mut tries: Vec<(f32, i32, Vec3)> = Vec::new();
-            for ticks in first..=mains.len() as i32 {
-                let (predicted, on_ground) = mains[(ticks - 1) as usize];
-                if !on_ground {
-                    continue;
-                }
-                let spread = spread_at(ticks);
-                let mean = spread.mean();
-                for share in [0.25, 0.5, 0.75, 1.0] {
-                    let spot = mean * share;
-                    let likely = spread.within(&spot, hit_reach);
-                    if likely <= chance + BETTER_BY {
-                        continue;
-                    }
-                    // Earlier ticks always look likelier, they're only worth trying if the
-                    // projectile gets there by then. Checked here, before the best are picked.
-                    if in_time(&(predicted + spot), ticks) {
-                        tries.push((likely, ticks, predicted + spot));
-                    }
-                }
-            }
-            tries.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let mut scratch = Tally::default();
-            for (_, ticks, spot) in tries.into_iter().take(COVER_TRIES) {
-                let (predicted, _) = mains[(ticks - 1) as usize];
-                let localplayer = self.solver.localplayer;
-                let Some(point) = floor_spot(localplayer, spot, &predicted, target, info, &eye)
-                else {
-                    continue;
-                };
-                if !in_time(&point, ticks) {
-                    continue;
-                }
-                let Some(shot) =
-                    self.attempt(target, &point, ticks, splash_tolerance, None, &mut scratch)
-                else {
-                    continue;
-                };
-                if arrives(shot.solution.time) < ticks - 1 {
-                    continue;
-                }
-                let candidate = Hit {
-                    shot,
-                    point,
-                    ticks,
-                    surface: true,
-                };
-                let likely = chance_of(&spread_at(ticks), &candidate, hit_reach);
-                if likely > chance + BETTER_BY {
-                    (hit, chance) = (candidate, likely);
-                    break;
-                }
-            }
-        }
-        if steady < self.min_chance {
-            return None;
-        }
-        let knockback = if weigh && info.splash {
-            chance_of(
-                &spread_at(hit.ticks),
-                &hit,
-                info.splash_radius * KNOCKBACK_REACH,
-            )
-        } else {
-            chance
-        };
-
         let ticks = hit.ticks;
-        let (origin, _) = mains[(ticks - 1) as usize];
+        let origin = mains[(ticks - 1) as usize];
         let at = (lead + ticks) as usize;
         let land = start_time + (lead + ticks) as f32 * tick;
-        // Learned from once where they really were comes in, only with every future to tell
-        // which way they went
-        if futures
-            .as_ref()
-            .is_some_and(|f| f.at(ticks).count() == FUTURES)
-        {
-            let (center, radius) = cover(&hit.point, ticks, hit.surface, hit_reach);
-            learn::predicted(
-                target.index(),
-                guid.clone(),
-                land,
-                inputs_at(ticks),
-                origin,
-                ways_at(ticks),
-                (center, radius, chance),
-            );
-        }
-        let reach = reach_at(ticks)
-            .outline
-            .iter()
-            .map(|p| origin + *p)
-            .collect();
+        let hit_reach = info.splash_radius * HIT_REACH;
+        // Where around their origin the shot lands near enough to, and how near, to tell once
+        // where they really were comes in whether it would have caught them
+        let center = (hit.point - origin).to_2d();
+        let radius = if hit.surface {
+            // Blasts reach from the nearer of the origin and the middle
+            let height = target.maxs().z - target.mins().z;
+            let dz = (hit.point.z - origin.z)
+                .abs()
+                .min((hit.point.z - origin.z - height / 2.0).abs());
+            (hit_reach * hit_reach - dz * dz).max(0.0).sqrt()
+        } else {
+            BODY_RADIUS + info.hull
+        };
+        calibrate::predicted(target.index(), land, origin, (center, radius, chance));
         let blast = hit.surface.then_some((hit.point, hit_reach));
         Some(Found {
             index: target.index(),
@@ -706,11 +518,11 @@ impl Search<'_> {
             angles: hit.shot.solution.angles,
             time: hit.shot.solution.time,
             fov: hit.shot.fov,
-            knockback,
+            knockback: chance,
             paths: PredictionPaths {
                 player: positions[..=at].to_vec(),
                 projectile: hit.shot.path,
-                reach,
+                reach: Vec::new(),
                 blast,
                 until: 0.0,
             },

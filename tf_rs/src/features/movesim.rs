@@ -601,9 +601,6 @@ pub struct MoveSim {
     predicted_sim_time: f32,
     predicted_origin: Vec3,
     choke: i32,
-    /// Flat direction pressed towards every tick in place of the inputs they look to be pressing,
-    /// zero for nothing
-    steer: Option<Vec3>,
     /// Origin before each simulated tick
     pub path: Vec<Vec3>,
 }
@@ -639,7 +636,6 @@ impl MoveSim {
             predicted_sim_time: 0.0,
             predicted_origin: Vec3::default(),
             choke,
-            steer: None,
             path: Vec::new(),
         };
         // Other players' origins are rounded, shrink them so they don't get stuck on walls. Put
@@ -765,13 +761,7 @@ impl MoveSim {
         let p = self.player;
 
         let mut correction = 0.0;
-        if let Some(dir) = self.steer {
-            if !dir.is_zero() {
-                self.data.view_angles.y = dir.yaw();
-            }
-            self.data.forward_move = if dir.is_zero() { 0.0 } else { 450.0 };
-            self.data.side_move = 0.0;
-        } else if self.average_yaw != 0.0 {
+        if self.average_yaw != 0.0 {
             let mut mult = 1.0;
             if !self.direct_move && !p.in_cond(Cond::ShieldCharge) {
                 correction = 90.0 * self.average_yaw.signum();
@@ -812,7 +802,6 @@ impl MoveSim {
         if self.average_yaw != 0.0 {
             self.data.view_angles.y -= correction;
         } else if self.direct_move
-            && self.steer.is_none()
             && !was_direct
             && self.data.forward_move == 0.0
             && self.data.side_move == 0.0
@@ -877,18 +866,6 @@ impl MoveSim {
     /// Where the server last got the player to, they only move there when their packets arrive
     pub fn predicted_origin(&self) -> Vec3 {
         self.predicted_origin
-    }
-
-    /// From now on press towards flat `direction` every tick, on the ground and in the air, or
-    /// nothing without one, in place of the inputs they look to be pressing
-    pub fn steer(&mut self, direction: Option<Vec3>) {
-        self.average_yaw = 0.0;
-        self.data.view_angles.x = 0.0;
-        self.steer = Some(direction.map_or(Vec3::default(), |d| d.to_2d().normalized()));
-    }
-
-    pub fn average_yaw(&self) -> f32 {
-        self.average_yaw
     }
 
     /// Share of their recent movement that turned the way the sim has them turning, how likely

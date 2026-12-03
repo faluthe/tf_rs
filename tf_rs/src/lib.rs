@@ -47,7 +47,6 @@ static INIT: extern "C" fn() = {
             log::error!("Interface init failed: {e:#}");
         }
         player_db::load();
-        features::projectile::load_learned();
         match Hooks::init() {
             Ok(()) => log::info!("Hooks installed"),
             Err(e) => log::error!("Hook init failed: {e:#}"),
@@ -87,7 +86,6 @@ pub(crate) fn unload() {
     Interfaces::surface().set_cursor_visible(false);
     hooks::reset_thirdperson();
     restore_hooks();
-    features::projectile::save_learned();
     // Nothing may run after a successful dlclose_self, the logger is closing
     if let Err(e) = unsafe { dlclose_self() } {
         log::error!("Unload failed: {e:#}");
