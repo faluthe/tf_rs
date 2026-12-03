@@ -12,9 +12,12 @@ use crate::{
 const SPLASH_DIRECTIONS: usize = 32;
 /// Closest splash spots tried per tick
 const SPLASH_CANDIDATES: usize = 6;
-/// How far a target can get from where splash spots were looked for before looking again. The
-/// spots are found this much further out, so those in reach from anywhere closer are among them.
-const SPLASH_RESCAN: f32 = 24.0;
+/// Ticks of a target's movement, at the speed they had when splash spots were looked for, before
+/// looking again. The spots are found that much further out, so those in reach from anywhere
+/// closer are among them.
+const SPLASH_RESCAN_TICKS: f32 = 4.0;
+/// Further out still, so a target speeding up doesn't send them looking again straight away
+const SPLASH_RESCAN_SLACK: f32 = 4.0;
 
 /// Points on a player to aim at, best first, relative to their origin
 pub(super) fn aim_points(
@@ -63,17 +66,26 @@ fn sphere_directions() -> &'static [Vec3] {
 /// Splash spots around one target, looked for again only once they've moved a little way
 #[derive(Default)]
 pub(super) struct SplashSpots {
-    /// Center they were looked for around, and each spot's surface point and where to aim
-    scanned: Option<(Vec3, Vec<(Vec3, Vec3)>)>,
+    scanned: Option<Scan>,
+}
+
+/// Splash spots looked for around one center
+struct Scan {
+    center: Vec3,
+    /// How far past reach they were looked for, so how far the target can get before looking again
+    rescan: f32,
+    /// Each spot's surface point and where to aim
+    spots: Vec<(Vec3, Vec3)>,
 }
 
 impl SplashSpots {
-    /// Spots on surfaces around a target standing at `origin` that a blast would reach them from,
-    /// facing `eye` and closest first
+    /// Spots on surfaces around a target standing at `origin` and covering `travel` a tick that a
+    /// blast would reach them from, facing `eye` and closest first
     pub(super) fn near(
         &mut self,
         shooter: &Player,
         origin: Vec3,
+        travel: f32,
         target: &Entity,
         info: &ProjectileInfo,
         eye: &Vec3,
@@ -85,12 +97,17 @@ impl SplashSpots {
         if self
             .scanned
             .as_ref()
-            .is_none_or(|(c, _)| c.distance_to(&center) > SPLASH_RESCAN)
+            .is_none_or(|scan| scan.center.distance_to(&center) > scan.rescan)
         {
-            let spots = scan(shooter, center, target, info, eye, reach + SPLASH_RESCAN);
-            self.scanned = Some((center, spots));
+            let rescan = travel * SPLASH_RESCAN_TICKS + SPLASH_RESCAN_SLACK;
+            let spots = scan(shooter, center, target, info, eye, reach + rescan);
+            self.scanned = Some(Scan {
+                center,
+                rescan,
+                spots,
+            });
         }
-        let (_, spots) = self.scanned.as_ref().unwrap();
+        let spots = &self.scanned.as_ref().unwrap().spots;
         let mut near: Vec<(f32, Vec3)> = spots
             .iter()
             .map(|(surface, aim)| (surface.distance_to(&center), *aim))
