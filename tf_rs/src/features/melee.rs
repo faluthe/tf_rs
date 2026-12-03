@@ -289,8 +289,9 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
 }
 
-/// The closest enemy a swing landing `lead` seconds from now would connect with, aiming at it.
-/// With a knife any record that can be backstabbed comes first, aiming the way that stabs it
+/// A swing landing `lead` seconds from now at the enemy nearest the crosshair for their range,
+/// aiming at their closest record it would connect with, or none if it wouldn't connect. With a
+/// knife any record that can be backstabbed comes first, aiming the way that stabs it
 fn find_target(
     localplayer: &Player,
     weapon: &Weapon,
@@ -309,12 +310,25 @@ fn find_target(
     let lookup = backtrack::Lookup::new(config);
     let mut best: Option<Found> = None;
 
-    for (i, player) in helpers::enemies(localplayer, aim.ignore_invis) {
-        // Out of reach even running at each other
-        if player.origin().distance_to(&eye) > 600.0 {
-            continue;
-        }
+    // Only the enemy nearest the crosshair for their range is swung at, out of reach even
+    // running at each other doesn't count
+    let chosen = helpers::enemies(localplayer, aim.ignore_invis)
+        .filter(|(_, player)| player.origin().distance_to(&eye) <= 600.0)
+        .map(|(i, player)| {
+            let point = player.hull().aim_point(&eye);
+            let fov = cmd
+                .view_angles
+                .fov_to(&helpers::calculate_angle(&eye, &point));
+            (
+                i,
+                player,
+                aimbot::fov_score(aim, fov, eye.distance_to(&point)),
+            )
+        })
+        .filter(|(_, _, score)| *score <= 1.0)
+        .min_by(|a, b| a.2.total_cmp(&b.2));
 
+    if let Some((i, player, _)) = chosen {
         // Where the server will check: backtrack records still usable when the swing lands,
         // otherwise where they'll have moved to by then
         let mut records = lookup
@@ -333,7 +347,8 @@ fn find_target(
             }
             let point = hull.aim_point(&eye);
             let angles = helpers::calculate_angle(&eye, &point);
-            if cmd.view_angles.fov_to(&angles) > aim.fov as f32 {
+            let fov = cmd.view_angles.fov_to(&angles);
+            if aimbot::fov_score(aim, fov, eye.distance_to(&point)) > 1.0 {
                 continue;
             }
             let stab = knife

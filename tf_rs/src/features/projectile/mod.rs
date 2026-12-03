@@ -11,7 +11,7 @@ mod solver;
 mod tracking;
 mod weapon;
 
-use std::{cmp::Ordering, sync::atomic};
+use std::sync::atomic;
 
 use crate::{
     config::Config,
@@ -33,7 +33,6 @@ pub use calibrate::{calibration, observe as observe_targets};
 pub use tracking::{forget_projectiles, our_projectiles};
 pub use weapon::is_projectile_weapon;
 
-const MAX_TARGETS: usize = 3;
 /// Seconds of flight drawn along the view, enough to cross any map
 const VIEW_PATH_TIME: f32 = 3.0;
 /// Ticks per target splash is looked for, from the first one the projectile could make it by
@@ -57,7 +56,6 @@ struct Found {
     building: bool,
     angles: Vec3,
     time: f32,
-    fov: f32,
     /// Chance an explosive lands near enough to throw its target
     knockback: f32,
     paths: PredictionPaths,
@@ -69,8 +67,6 @@ struct Found {
 struct Shot {
     solution: Solution,
     path: Vec<Vec3>,
-    /// From the view
-    fov: f32,
 }
 
 /// The shot that lands first at a target, before its chance is worked out
@@ -244,28 +240,52 @@ fn find_target(
     let max_ticks = ((aim.max_sim_time as f32 / 1000.0).min(info.lifetime) / tick) as i32;
     let solver = Solver::new(localplayer, eye, info, max_ticks as f32 * tick);
 
-    // Closest to the crosshair first, simulating everyone would be too slow
-    let mut targets: Vec<(f32, Player)> = helpers::enemies(localplayer, aim.ignore_invis)
-        .map(|(_, p)| {
-            let center = p.origin() + Vec3::new(0.0, 0.0, p.maxs().z / 2.0);
-            (
-                cmd.view_angles
-                    .fov_to(&helpers::calculate_angle(&eye, &center)),
-                p,
-            )
-        })
-        .filter(|(fov, _)| *fov <= aim.fov as f32)
-        .collect();
-    targets.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
-    targets.truncate(MAX_TARGETS);
-
-    let landings = if aim.wait_for_shot {
-        landings()
-    } else {
-        Vec::new()
+    // Only the target nearest the crosshair for its range is shot at, the rest aren't simulated
+    let score = |center: &Vec3| {
+        let fov = cmd
+            .view_angles
+            .fov_to(&helpers::calculate_angle(&eye, center));
+        aimbot::fov_score(aim, fov, eye.distance_to(center))
     };
+    let players = helpers::enemies(localplayer, aim.ignore_invis).map(|(_, p)| {
+        let center = p.origin() + Vec3::new(0.0, 0.0, p.maxs().z / 2.0);
+        (score(&center), eye.distance_to(&center), Pick::Player(p))
+    });
+    // The scan walks every entity, skip it unless buildings are wanted
+    let buildings = aim
+        .building_aim
+        .then(|| helpers::enemy_buildings(localplayer))
+        .into_iter()
+        .flatten()
+        .map(|(index, building)| {
+            let center = building.origin() + (building.mins() + building.maxs()) * 0.5;
+            (
+                score(&center),
+                eye.distance_to(&center),
+                Pick::Building(index, building),
+            )
+        });
+    let Some((_, distance, pick)) = players
+        .chain(buildings)
+        .filter(|(score, _, _)| *score <= 1.0)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+    else {
+        return (None, false);
+    };
+
+    let index = match &pick {
+        Pick::Player(p) => p.index(),
+        Pick::Building(index, _) => *index,
+    };
+    let wait_for = aim
+        .wait_for_shot
+        .then(landings)
+        .into_iter()
+        .flatten()
+        .filter(|(t, _)| *t == index)
+        .map(|(_, land_time)| land_time)
+        .min_by(f32::total_cmp);
     let search = Search {
-        cmd,
         strafe: Strafe::from(aim),
         tick,
         // The server fires on this command at our tick base, this far past the newest tick we've
@@ -274,57 +294,22 @@ fn find_target(
         max_ticks,
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
-        min_chance,
+        min_chance: min_chance * aimbot::hit_chance_scale(aim, distance),
         solver,
     };
 
-    let mut best: Option<Found> = None;
-    let mut waiting = false;
-    for (_, target) in targets {
-        let mut diag = Tally::default();
-        let wait_for = landings
-            .iter()
-            .filter(|(t, _)| *t == target.index())
-            .map(|(_, land_time)| *land_time)
-            .min_by(f32::total_cmp);
-        let found = search.target(&target, wait_for, &mut diag);
-        waiting |= diag.waiting;
-        if found.is_some() {
-            // Nearest the crosshair goes first, the rest aren't worth simulating
-            best = found;
-            break;
-        }
-    }
+    let mut diag = Tally::default();
+    let found = match pick {
+        Pick::Player(target) => search.target(&target, wait_for, &mut diag),
+        Pick::Building(index, building) => search.building(&building, index, wait_for, &mut diag),
+    };
+    (found, diag.waiting)
+}
 
-    // The scan walks every entity, skip it unless buildings are wanted
-    let buildings = aim
-        .building_aim
-        .then(|| helpers::enemy_buildings(localplayer))
-        .into_iter()
-        .flatten();
-    for (index, building) in buildings {
-        let center = building.origin() + (building.mins() + building.maxs()) * 0.5;
-        let center_fov = cmd
-            .view_angles
-            .fov_to(&helpers::calculate_angle(&eye, &center));
-        // Further out than the player shot, it can't be nearer the crosshair
-        if center_fov > aim.fov as f32 || best.as_ref().is_some_and(|b| center_fov > b.fov) {
-            continue;
-        }
-        let mut diag = Tally::default();
-        let wait_for = landings
-            .iter()
-            .filter(|(t, _)| *t == index)
-            .map(|(_, land_time)| *land_time)
-            .min_by(f32::total_cmp);
-        if let Some(found) = search.building(&building, index, wait_for, &mut diag)
-            && best.as_ref().is_none_or(|b| found.fov < b.fov)
-        {
-            best = Some(found);
-        }
-        waiting |= diag.waiting;
-    }
-    (best, waiting)
+/// A target ranked for the projectile aimbot
+enum Pick {
+    Player(Player),
+    Building(i32, Entity),
 }
 
 /// Why shots at a target were turned down, for telling when to stop looking
@@ -352,7 +337,6 @@ impl Tally {
 /// What the search of each target shares
 struct Search<'a> {
     solver: Solver<'a>,
-    cmd: &'a UserCmd,
     strafe: Strafe,
     tick: f32,
     /// Ticks targets move before the server fires the projectile
@@ -517,7 +501,6 @@ impl Search<'_> {
             building: false,
             angles: hit.shot.solution.angles,
             time: hit.shot.solution.time,
-            fov: hit.shot.fov,
             knockback: chance,
             paths: PredictionPaths {
                 player: positions[..=at].to_vec(),
@@ -621,7 +604,6 @@ impl Search<'_> {
             building: true,
             angles: shot.solution.angles,
             time: shot.solution.time,
-            fov: shot.fov,
             knockback: 1.0,
             paths: PredictionPaths {
                 player: Vec::new(),
@@ -663,7 +645,6 @@ impl Search<'_> {
         }
         let reject = match solved {
             Solve::Good(solution) => {
-                let fov = self.cmd.view_angles.fov_to(&solution.angles);
                 let tick = Interfaces::global_vars().interval_per_tick;
                 let shot = launch.ok_or(Reject::Bad).and_then(|launch| {
                     let path = match predicted {
@@ -682,11 +663,7 @@ impl Search<'_> {
                             }
                         }
                     }?;
-                    Ok(Shot {
-                        solution,
-                        path,
-                        fov,
-                    })
+                    Ok(Shot { solution, path })
                 });
                 match shot {
                     Ok(shot) => return Some(shot),
