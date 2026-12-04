@@ -465,11 +465,6 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
         draw(&paths.player, &aim.target_path_color);
         draw(&paths.projectile, &aim.shot_path_color);
         land(&paths.projectile, &aim.shot_path_color);
-        if let Some(first) = paths.reach.first() {
-            let mut outline = paths.reach.clone();
-            outline.push(*first);
-            draw(&outline, &aim.target_path_color);
-        }
         if let Some((center, radius)) = paths.blast {
             let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
                 .map(|i| {

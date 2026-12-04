@@ -147,8 +147,6 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                 ),
             ]);
         }
-        nk.row_dynamic(ROW, 1)
-            .checkbox("Log prediction accuracy", &mut aim.log_prediction);
     }
 
     nk.section("Movement prediction", false)

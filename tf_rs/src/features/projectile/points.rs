@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::{count_trace, weapon::ProjectileInfo};
+use super::weapon::ProjectileInfo;
 use crate::{
     interfaces::{Interfaces, mask},
     types::{Entity, Player, Ray, TraceFilter, Vec3},
@@ -137,7 +137,6 @@ fn scan(
         .iter()
         .filter_map(|dir| {
             let ray = Ray::init(&center, &(center + *dir * reach));
-            count_trace();
             let trace = Interfaces::engine_trace().trace(&ray, mask::SOLID, &filter);
             if trace.start_solid || trace.fraction >= 1.0 {
                 return None;
@@ -148,37 +147,4 @@ fn scan(
             (normal.dot(&(*eye - point)) > 0.0).then_some((trace.end_pos, point))
         })
         .collect()
-}
-
-/// Floors flatter than this can be aimed at under a target
-const FLOOR_NORMAL: f32 = 0.7;
-
-/// Where to aim on the floor under flat `spot`, at about the height of `predicted`, the origin of
-/// a target on the ground there. None without floor, where the floor faces away from `eye`, or
-/// where the world would keep a blast there from reaching them.
-pub(super) fn floor_spot(
-    shooter: &Player,
-    spot: Vec3,
-    predicted: &Vec3,
-    target: &Entity,
-    info: &ProjectileInfo,
-    eye: &Vec3,
-) -> Option<Vec3> {
-    let filter = TraceFilter::simple(shooter, info.group, Some(target));
-    let above = Vec3::new(spot.x, spot.y, predicted.z + 24.0);
-    let below = Vec3::new(spot.x, spot.y, predicted.z - 48.0);
-    count_trace();
-    let trace = Interfaces::engine_trace().trace(&Ray::init(&above, &below), mask::SOLID, &filter);
-    if trace.start_solid || trace.fraction >= 1.0 {
-        return None;
-    }
-    let normal = trace.plane_normal();
-    let point = trace.end_pos + normal * (info.hull + 1.0);
-    if normal.z < FLOOR_NORMAL || normal.dot(&(*eye - point)) <= 0.0 {
-        return None;
-    }
-    let center = *predicted + Vec3::new(0.0, 0.0, (target.mins().z + target.maxs().z) / 2.0);
-    count_trace();
-    let trace = Interfaces::engine_trace().trace(&Ray::init(&point, &center), mask::SOLID, &filter);
-    (trace.fraction >= 1.0).then_some(point)
 }

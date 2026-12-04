@@ -605,8 +605,6 @@ struct_with_serialize! {
         /// Draw where the shot the aimbot would take lands, before it's fired
         pub draw_aim_point: bool,
         pub aim_point_color: Color,
-        /// Write how far movement prediction is off to prediction.csv
-        pub log_prediction: bool,
     }
 }
 
@@ -656,7 +654,6 @@ impl Default for AimbotConfig {
             view_path_color: Color::hex(0x00c8ff),
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
-            log_prediction: false,
         }
     }
 }

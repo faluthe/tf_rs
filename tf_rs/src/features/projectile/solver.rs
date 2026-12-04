@@ -5,16 +5,12 @@ use std::{cell::Cell, sync::Arc};
 use super::{
     Reject,
     arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
-    count_trace,
     weapon::{Clip, ProjectileInfo, crosshair_distance, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
     helpers,
     interfaces::{Interfaces, mask},
-    traits::FromRaw,
-    types::{
-        Entity, Hull, Player, TraceFilter, TraceResult, Vec3, entity::Team, trace_filter::group,
-    },
+    types::{Entity, Hull, Player, TraceFilter, Vec3, entity::Team, trace_filter::group},
 };
 
 /// How many ticks early the projectile can reach the target's box and still hit
@@ -39,19 +35,6 @@ pub(super) struct Solver<'a> {
     /// How far the crosshair met something the last time it was traced. Aim angles close together
     /// nearly always meet the same thing, so solving assumes it again.
     crosshair: Cell<Option<f32>>,
-    /// What the last shot turned down as blocked ran into
-    pub(super) last_block: Cell<Option<Blocker>>,
-}
-
-/// What a blocked shot ran into
-#[derive(Clone, Copy)]
-pub(super) struct Blocker {
-    /// 0 the world, 1 an enemy player, 2 a teammate, 3 something else
-    pub(super) kind: u8,
-    /// How far along the flight from where it starts
-    pub(super) along: f32,
-    /// How far short of where it was aimed
-    pub(super) gap: f32,
 }
 
 /// How far apart an assumed and a traced crosshair distance can be before solving again
@@ -112,7 +95,6 @@ impl Solver<'_> {
             arcs,
             near_wall,
             crosshair: Cell::new(None),
-            last_block: Cell::new(None),
         }
     }
 
@@ -265,10 +247,7 @@ impl Solver<'_> {
         if self.info.pipes {
             return *angles;
         }
-        let distance = {
-            count_trace();
-            crosshair_distance(self.localplayer, &self.eye, angles)
-        };
+        let distance = { crosshair_distance(self.localplayer, &self.eye, angles) };
         self.crosshair.set(Some(distance));
         fire_heading(&self.eye, angles, &self.info, distance)
     }
@@ -294,7 +273,6 @@ impl Solver<'_> {
         } else {
             0.0
         };
-        count_trace();
         let trace = Interfaces::engine_trace().trace_hull(
             &self.eye,
             &pos,
@@ -369,7 +347,6 @@ impl Solver<'_> {
             return false;
         }
         let h = (self.info.hull - 1.0).max(0.0);
-        count_trace();
         // Without teammates, they only block part of the flight
         let trace = Interfaces::engine_trace().trace_hull(
             from,
@@ -390,33 +367,7 @@ impl Solver<'_> {
             helpers::segment_box_entry(from, point, &mins, &maxs, self.info.hull)
                 .is_some_and(|t| t <= trace.fraction)
         });
-        if !into_box {
-            self.blocked_by(&trace, from, point);
-        }
         !into_box
-    }
-
-    /// Remember what `trace` from `from` ran into, short of `point`
-    fn blocked_by(&self, trace: &TraceResult, from: &Vec3, point: &Vec3) {
-        let index = (!trace.entity.is_null()).then(|| Entity::from_raw(trace.entity).index());
-        let max_clients = Interfaces::engine_client().get_max_clients();
-        let kind = match index {
-            None | Some(0) => 0,
-            Some(i) if i <= max_clients => {
-                let team = Entity::from_raw(trace.entity).team();
-                if team == self.localplayer.team() {
-                    2
-                } else {
-                    1
-                }
-            }
-            Some(_) => 3,
-        };
-        self.last_block.set(Some(Blocker {
-            kind,
-            along: from.distance_to(&trace.end_pos),
-            gap: trace.end_pos.distance_to(point),
-        }));
     }
 
     /// Whether `path` hits `target`'s predicted box before the world and not too early.
@@ -439,7 +390,6 @@ impl Solver<'_> {
         let filter = self.filter(target);
         for (a, b) in self.segments(path.len()) {
             let (from, to) = (path[a], path[b]);
-            count_trace();
             let trace = Interfaces::engine_trace().trace_hull(
                 &from,
                 &to,
@@ -462,7 +412,6 @@ impl Solver<'_> {
             }
             if world.is_some() {
                 if !self.info.splash || trace.end_pos.distance_to(point) > tolerance {
-                    self.blocked_by(&trace, &path[0], point);
                     return Err(Reject::Blocked);
                 }
                 path.truncate(a + 1);
@@ -566,7 +515,6 @@ impl Solver<'_> {
         let (mins, maxs) = self.hull();
         let filter = self.filter(target);
         for (a, b) in self.segments(path.len()) {
-            count_trace();
             let trace = Interfaces::engine_trace().trace_hull(
                 &path[a],
                 &path[b],
@@ -576,11 +524,7 @@ impl Solver<'_> {
                 &filter,
             );
             if trace.did_hit() {
-                let clear = trace.end_pos.distance_to(point) <= tolerance;
-                if !clear {
-                    self.blocked_by(&trace, &path[0], point);
-                }
-                return clear;
+                return trace.end_pos.distance_to(point) <= tolerance;
             }
         }
         true
