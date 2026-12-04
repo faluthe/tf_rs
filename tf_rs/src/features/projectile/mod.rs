@@ -142,6 +142,33 @@ pub enum Reject {
     Miss,
 }
 
+/// The launcher put away to drop its charge, taken back out on the next command
+static PUT_AWAY: atomic::AtomicI32 = atomic::AtomicI32::new(0);
+
+/// Take back out the launcher put away last command, from CreateMove whatever's held
+pub fn take_back_out(cmd: &mut UserCmd) {
+    let index = PUT_AWAY.swap(0, atomic::Ordering::Relaxed);
+    if index != 0 {
+        cmd.weapon_select = index;
+    }
+}
+
+/// Drop a charge without firing it by switching to another weapon for a command, putting the
+/// launcher away clears its charge
+fn drop_charge(localplayer: &Player, cmd: &mut UserCmd) {
+    let held = localplayer.active_weapon_index();
+    let Some(other) = localplayer
+        .weapon_indexes()
+        .into_iter()
+        .find(|&i| i != held)
+    else {
+        return;
+    };
+    cmd.weapon_select = other;
+    cmd.buttons &= !(Buttons::InAttack as i32);
+    PUT_AWAY.store(held, atomic::Ordering::Relaxed);
+}
+
 pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Config) {
     track_in_flight(localplayer);
     let aim = &config.aimbot;
@@ -208,6 +235,16 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         // Hold fire until our last shot lands rather than waste one
         if !info.charge && diagnostics.iter().any(|d| d.waiting) {
             cmd.buttons &= !ATTACK;
+        }
+        // The key holds out for a shot, so rather than let a full charge fire by itself start
+        // over. A couple of ticks early, it fires on the command that gets there.
+        let tick = Interfaces::global_vars().interval_per_tick;
+        if key
+            && key_down
+            && let Some(fires_at) = info.fires_at
+            && charge_time(weapon, localplayer.curtime()) + 2.0 * tick >= fires_at
+        {
+            drop_charge(localplayer, cmd);
         }
         return;
     };

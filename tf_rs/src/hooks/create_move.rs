@@ -4,7 +4,7 @@ use crate::{
     config::Config,
     features::{
         aimbot, backtrack, engine_prediction::Prediction, fake_ping, movement, prediction_log,
-        sticky,
+        projectile, sticky,
     },
     globals::Globals,
     helpers,
@@ -58,6 +58,7 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
         return rc;
     }
 
+    projectile::take_back_out(unsafe { &mut *cmd });
     movement::bunnyhop(&localplayer, cmd, &config);
     let prediction = Prediction::start(&localplayer, cmd);
     let choice = aimbot::run(&localplayer, cmd, &config);
