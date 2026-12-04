@@ -28,6 +28,7 @@ pub struct Interfaces {
     pub move_helper: MoveHelper,
     pub mdl_cache: MdlCache,
     pub studio_render: StudioRender,
+    pub game_events: GameEvents,
 }
 
 unsafe impl Send for Interfaces {}
@@ -56,6 +57,7 @@ impl Default for Interfaces {
             move_helper: MoveHelper::default(),
             mdl_cache: MdlCache::default(),
             studio_render: StudioRender::default(),
+            game_events: GameEvents::default(),
         }
     }
 }
@@ -97,6 +99,10 @@ impl Interfaces {
             .unwrap_or_default();
         w.studio_render = optional("studiorender.so", "VStudioRender025")
             .map(StudioRender::new)
+            .unwrap_or_default();
+        // Only the shot feedback needs it, carry on without
+        w.game_events = optional("engine.so", "GAMEEVENTSMANAGER002")
+            .map(GameEvents::new)
             .unwrap_or_default();
         w.cvar = Cvar::new(vstdlib_factory.get("VEngineCvar004")?);
         w.game_movement = GameMovement::new(client_factory.get("GameMovement001")?);
@@ -234,6 +240,10 @@ impl Interfaces {
 
     pub fn studio_render() -> StudioRender {
         I.read().unwrap().studio_render.clone()
+    }
+
+    pub fn game_events() -> GameEvents {
+        I.read().unwrap().game_events.clone()
     }
 
     /// For the few values that are set around calls into the game, like frametime

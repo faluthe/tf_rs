@@ -148,6 +148,7 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
             ]);
         }
         nk.row_dynamic(ROW, 1)
+            .checkbox("Shot notifications", &mut aim.shot_notifications)
             .checkbox("Log prediction accuracy", &mut aim.log_prediction);
     }
 

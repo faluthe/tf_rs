@@ -155,6 +155,12 @@ impl Nuklear {
         self.context.drag_x(rect.into())
     }
 
+    /// Mouse movement this frame while the left button is held after pressing it inside `rect`,
+    /// on the current window rather than one in front of it
+    pub fn drag(&self, rect: Rect) -> Option<(f32, f32)> {
+        self.context.drag(rect.into())
+    }
+
     pub fn row_dynamic(&self, height: f32, cols: i32) -> &Self {
         self.context.row_dynamic(height, cols);
         self
@@ -715,5 +721,27 @@ impl Nuklear {
             (*last, *color) = (new, new);
         }
         self
+    }
+
+    /// Height of a line in the bold heading font, or the current font
+    pub fn font_height(&self, heading: bool) -> f32 {
+        self.context.font_height(heading)
+    }
+
+    /// Width of `text` in the bold heading font, or the current font
+    pub fn font_text_width(&self, text: &str, heading: bool) -> f32 {
+        self.context.font_text_width(text, heading)
+    }
+
+    /// Fill `rect`, in screen space, on the current window. Drawn over its widgets and cut
+    /// to its bounds.
+    pub fn fill_rect(&self, rect: Rect, rounding: f32, color: Color) {
+        self.context.canvas_fill_rect(rect.into(), rounding, color);
+    }
+
+    /// Draw `text` at the top left of `rect`, in screen space, on the current window, in the
+    /// bold heading font or the current font. Cut to fit the width.
+    pub fn draw_text(&self, rect: Rect, text: &str, heading: bool, color: Color) {
+        self.context.canvas_text(rect.into(), text, heading, color);
     }
 }
