@@ -11,7 +11,7 @@ mod solver;
 mod tracking;
 mod weapon;
 
-use std::sync::atomic;
+use std::sync::{Mutex, atomic};
 
 use crate::{
     config::Config,
@@ -80,6 +80,10 @@ struct Hit {
     surface: bool,
 }
 
+/// The shot found at a target, and whether it was passed over to wait for one of our shots
+/// already on its way
+type Searched = (Option<Found>, bool);
+
 /// Why a shot at a point was turned down
 #[derive(Clone, Copy)]
 pub enum Reject {
@@ -125,35 +129,69 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     } else {
         aimbot::wants_aim(aim, key_down, attacking)
     };
-    // Only the target nearest the crosshair for its range is shot at, the rest aren't simulated.
-    // It's marked whether or not there's a shot at it this tick.
-    let eye = localplayer.eye_pos();
-    let crosshair = aimbot::Crosshair::new(aim, eye, cmd.view_angles);
-    let selected = aimbot::select(
+    // Searches only for drawing, without aiming or firing, run every few commands: they're as
+    // costly as aiming and what they draw lasts until the next one
+    let last = LAST_PREVIEW.load(atomic::Ordering::Relaxed);
+    let due = !(0..PREVIEW_EVERY).contains(&cmd.command_number.wrapping_sub(last));
+    if !looking && due {
+        LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
+    }
+    // Drawn as the key would take it
+    let min_chance = if looking {
+        min_chance
+    } else if key {
+        hit_chance
+    } else {
+        0.0
+    };
+
+    // The best target that can be seen or that a shot was found at, marked whether or not we're
+    // shooting this tick. Only it is shot at.
+    let crosshair = aimbot::Crosshair::new(aim, localplayer.eye_pos(), cmd.view_angles);
+    let ranked = aimbot::rank(
         localplayer,
         &crosshair,
         true,
-        |_, p| Some((p.origin() + Vec3::new(0.0, 0.0, p.maxs().z / 2.0), ())),
+        |_, p| Some((body_center(p), ())),
         |_, _| (),
     );
-    aimbot::publish(selected.as_ref().map(|s| Target {
+    let search =
+        |selected: &Selected<()>| find_shot(localplayer, config, info, selected, min_chance);
+    let mut hidden_searches = HIDDEN_SEARCHES;
+    let mut chosen: Option<(Selected<()>, Option<Searched>)> = None;
+    for selected in ranked {
+        if seen(localplayer, &crosshair, &selected, info.headshot) {
+            chosen = Some((selected, None));
+            break;
+        }
+        // Behind something, only taken with a shot around it or one of ours already on its way
+        if looking || due {
+            if hidden_searches == 0 {
+                continue;
+            }
+            hidden_searches -= 1;
+            let result = search(&selected);
+            if result.0.is_some() || result.1 {
+                remember_hidden(selected.index);
+                chosen = Some((selected, Some(result)));
+                break;
+            }
+        } else if remembered_hidden(selected.index) {
+            chosen = Some((selected, Some((None, false))));
+            break;
+        }
+    }
+    aimbot::publish(chosen.as_ref().map(|(s, _)| Target {
         target_index: s.index,
         should_headshot: info.headshot && matches!(s.pick, Pick::Player(_)),
     }));
-    let Some(selected) = selected else {
+    let Some((selected, searched)) = chosen else {
         return;
     };
 
     if !looking {
-        // Still look for a shot to draw, without aiming or firing it. Only every few commands,
-        // it's as costly as aiming and the drawn spot lasts until the next look.
-        let last = LAST_PREVIEW.load(atomic::Ordering::Relaxed);
-        let due = !(0..PREVIEW_EVERY).contains(&cmd.command_number.wrapping_sub(last));
         if aim.draw_prediction && aim.draw_aim_point && due {
-            LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
-            // Drawn as the key would take it
-            let min_chance = if key { hit_chance } else { 0.0 };
-            let (found, _) = find_shot(localplayer, config, info, &selected, min_chance);
+            let (found, _) = searched.unwrap_or_else(|| search(&selected));
             if let Some(found) = found {
                 preview(&found.paths);
             }
@@ -161,7 +199,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         return;
     }
 
-    let (found, waiting) = find_shot(localplayer, config, info, &selected, min_chance);
+    let (found, waiting) = searched.unwrap_or_else(|| search(&selected));
     let Some(found) = found else {
         // Hold fire until our last shot lands rather than waste one
         if !info.charge && waiting {
@@ -208,6 +246,52 @@ const PREVIEW_EVERY: i32 = 3;
 /// Command number of the last search for a drawn shot
 static LAST_PREVIEW: atomic::AtomicI32 = atomic::AtomicI32::new(i32::MIN);
 
+/// Most targets that can't be seen searched for a shot around whatever is in the way each command
+const HIDDEN_SEARCHES: u32 = 2;
+/// Target that can't be seen that a shot was last found at, and the realtime to stop marking it at
+/// when there's no search to find it again
+static LAST_HIDDEN: Mutex<Option<(i32, f32)>> = Mutex::new(None);
+
+fn remember_hidden(index: i32) {
+    let until = Interfaces::global_vars().realtime + PREVIEW_TIME;
+    *LAST_HIDDEN.lock().unwrap() = Some((index, until));
+}
+
+fn remembered_hidden(index: i32) -> bool {
+    let now = Interfaces::global_vars().realtime;
+    LAST_HIDDEN
+        .lock()
+        .unwrap()
+        .is_some_and(|(i, until)| i == index && now < until)
+}
+
+/// The middle of a player's box, where projectile targets are ranked from
+fn body_center(player: &Player) -> Vec3 {
+    player.origin() + Vec3::new(0.0, 0.0, player.maxs().z / 2.0)
+}
+
+/// Whether any of the middle, the head and the feet of `selected` can be seen
+fn seen(
+    localplayer: &Player,
+    crosshair: &aimbot::Crosshair,
+    selected: &Selected<()>,
+    head: bool,
+) -> bool {
+    let points = match selected.pick {
+        Pick::Player(p) => {
+            let top = head
+                .then(|| p.head_center())
+                .flatten()
+                .unwrap_or_else(|| p.origin() + Vec3::new(0.0, 0.0, p.maxs().z - 8.0));
+            vec![body_center(&p), top, p.origin() + Vec3::new(0.0, 0.0, 8.0)]
+        }
+        Pick::Building(b) => vec![aimbot::middle(&b)],
+    };
+    points
+        .iter()
+        .any(|point| aimbot::visible(localplayer, crosshair, selected, point))
+}
+
 /// Mark where the shot in `paths` would land, without firing it
 fn preview(paths: &PredictionPaths) {
     if let Some(end) = paths.projectile.last() {
@@ -246,7 +330,7 @@ fn find_shot(
     info: ProjectileInfo,
     selected: &Selected<()>,
     min_chance: f32,
-) -> (Option<Found>, bool) {
+) -> Searched {
     let aim = &config.aimbot;
     let tick = Interfaces::global_vars().interval_per_tick;
     let eye = localplayer.eye_pos();

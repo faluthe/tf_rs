@@ -251,19 +251,22 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     };
 
     // Only the enemy nearest the crosshair for their range is swung at, out of reach even running
-    // at each other doesn't count. It's marked whether or not a swing would connect.
+    // at each other or behind a wall doesn't count. It's marked whether or not a swing would
+    // connect.
     let eye = eye_at(localplayer, cmd, lead, config);
     let crosshair = aimbot::Crosshair::new(aim, eye, cmd.view_angles);
-    let selected = aimbot::select(
+    let selected = aimbot::rank(
         localplayer,
         &crosshair,
         false,
         |_, player| {
-            (player.origin().distance_to(&eye) <= 600.0)
-                .then(|| (player.hull().aim_point(&eye), ()))
+            let point = player.hull().aim_point(&eye);
+            (player.origin().distance_to(&eye) <= 600.0).then_some((point, point))
         },
-        |_, _| (),
-    );
+        |_, _| Vec3::default(),
+    )
+    .into_iter()
+    .find(|s| aimbot::visible(localplayer, &crosshair, s, &s.data));
     aimbot::publish(selected.as_ref().map(|s| Target {
         target_index: s.index,
         should_headshot: false,
