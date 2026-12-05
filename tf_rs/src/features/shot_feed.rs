@@ -9,7 +9,6 @@ use crate::{
     features::{
         notifications::{self, Kind},
         projectile,
-        shot_log::Prediction,
     },
     helpers,
     interfaces::{
@@ -36,15 +35,22 @@ const OFF_SPLASH: f32 = 64.0;
 const OFF_HEIGHT: f32 = 48.0;
 /// How near the projectile came to the target box for a miss to be no damage rather than a miss
 const TOUCHED: f32 = 8.0;
-/// What the target did in each future, in `reach::TURNS` order
-const FUTURE_NAMES: [&str; projectile::FUTURES] = [
-    "target turned left",
-    "target turned right",
-    "target doubled back left",
-    "target doubled back right",
-    "target reversed",
-    "target stopped",
-];
+
+/// What a shot at a player was worked out from
+#[derive(Clone, Copy)]
+pub struct Prediction {
+    pub target: i32,
+    /// Server time it lands at, on the target's clock
+    pub land_time: f32,
+    /// Ticks after it leaves that it lands
+    pub ticks: i32,
+    /// Where the target was predicted to be then
+    pub origin: Vec3,
+    /// Blasts them from where it lands
+    pub splash: bool,
+    /// Chance it lands near enough
+    pub chance: f32,
+}
 
 struct Shot {
     prediction: Prediction,
@@ -139,12 +145,10 @@ fn hurt(victim: i32, damage: i32, crit: bool) {
 
 /// A shot at a player is being fired on this command
 pub fn shot(localplayer: &Player, p: &Prediction, path: &[Vec3]) {
-    let tick = Interfaces::global_vars().interval_per_tick;
-    let land_time = p.start_time + (p.choke + p.latency_ticks + p.ticks) as f32 * tick;
     state().shots.push(Shot {
         prediction: *p,
         time: localplayer.curtime(),
-        land_time,
+        land_time: p.land_time,
         path: path.to_vec(),
         created: Interfaces::global_vars().realtime,
         projectile: None,
@@ -359,22 +363,7 @@ fn miss_reason(shot: &Shot) -> String {
             };
         }
         if flat > off {
-            // The future they ended up nearest to says what they did
-            let flat_err = Vec3::new(err.x, err.y, 0.0);
-            let nearest = (p.futures_len == projectile::FUTURES)
-                .then(|| {
-                    p.futures
-                        .iter()
-                        .enumerate()
-                        .map(|(i, f)| (i, f.distance_to(&flat_err)))
-                        .min_by(|a, b| a.1.total_cmp(&b.1))
-                })
-                .flatten()
-                .filter(|(_, d)| *d < flat * 0.6);
-            return match nearest {
-                Some((i, _)) => FUTURE_NAMES[i].to_string(),
-                None => format!("prediction off by {flat:.0}u"),
-            };
+            return format!("prediction off by {flat:.0}u");
         }
     }
     if near && shot.closest <= TOUCHED {

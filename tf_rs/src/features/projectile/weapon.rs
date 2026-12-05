@@ -48,6 +48,8 @@ pub(super) struct ProjectileInfo {
     pub(super) splash_radius: f32,
     pub(super) headshot: bool,
     pub(super) charge: bool,
+    /// Seconds of charge it fires by itself at
+    pub(super) fires_at: Option<f32>,
 }
 
 pub(super) fn charge_time(weapon: &Weapon, now: f32) -> f32 {
@@ -89,6 +91,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
         splash_radius: 0.0,
         headshot: false,
         charge: false,
+        fires_at: None,
     };
 
     let class = weapon.weapon_class();
@@ -153,6 +156,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
             info.splash = true;
             info.splash_radius = attrib(146.0, c"mult_explosion_radius");
             info.charge = true;
+            info.fires_at = Some(rate);
         }
         WeaponClass::Flaregun => {
             info.offset.y = 12.0;

@@ -57,9 +57,29 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
     }
 
     nk.section("Targeting", false);
-    field(nk, &format!("Field of view ({})", aim.fov), |nk| {
+    let fov_label = if aim.range_scale {
+        "Close field of view"
+    } else {
+        "Field of view"
+    };
+    field(nk, &format!("{fov_label} ({})", aim.fov), |nk| {
         nk.slider_int(1, &mut aim.fov, 100, 1);
     });
+    nk.row_dynamic(ROW, 1)
+        .checkbox("Scale with range", &mut aim.range_scale);
+    if aim.range_scale {
+        field(nk, &format!("Far field of view ({})", aim.far_fov), |nk| {
+            nk.slider_int(1, &mut aim.far_fov, aim.fov.max(1), 1);
+        });
+        field(nk, &format!("Close range ({})", aim.close_range), |nk| {
+            nk.slider_int(0, &mut aim.close_range, 3000, 50);
+        });
+        field(nk, &format!("Far range ({})", aim.far_range), |nk| {
+            nk.slider_int(0, &mut aim.far_range, 5000, 50);
+        });
+        aim.far_fov = aim.far_fov.min(aim.fov);
+        aim.far_range = aim.far_range.max(aim.close_range);
+    }
     nk.row_dynamic(ROW, 1)
         .checkbox("Draw FOV circle", &mut aim.draw_fov);
     field(nk, "Disable when spectated", |nk| {
@@ -126,6 +146,15 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                 nk.slider_int(0, &mut aim.hit_chance, 95, 5);
             });
         }
+        if aim.range_scale {
+            field(
+                nk,
+                &format!("Close hit chance ({}% of set)", aim.close_hit_chance),
+                |nk| {
+                    nk.slider_int(0, &mut aim.close_hit_chance, 100, 5);
+                },
+            );
+        }
         nk.row_dynamic(ROW, 1)
             .checkbox("Splash", &mut aim.splash)
             .checkbox("Wait for previous shot", &mut aim.wait_for_shot)
@@ -148,8 +177,7 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
             ]);
         }
         nk.row_dynamic(ROW, 1)
-            .checkbox("Shot notifications", &mut aim.shot_notifications)
-            .checkbox("Log prediction accuracy", &mut aim.log_prediction);
+            .checkbox("Shot notifications", &mut aim.shot_notifications);
     }
 
     nk.section("Movement prediction", false)

@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::{count_trace, weapon::ProjectileInfo};
+use super::weapon::ProjectileInfo;
 use crate::{
     interfaces::{Interfaces, mask},
     types::{Entity, Player, Ray, TraceFilter, Vec3},
@@ -12,9 +12,12 @@ use crate::{
 const SPLASH_DIRECTIONS: usize = 32;
 /// Closest splash spots tried per tick
 const SPLASH_CANDIDATES: usize = 6;
-/// How far a target can get from where splash spots were looked for before looking again. The
-/// spots are found this much further out, so those in reach from anywhere closer are among them.
-const SPLASH_RESCAN: f32 = 24.0;
+/// Ticks of a target's movement, at the speed they had when splash spots were looked for, before
+/// looking again. The spots are found that much further out, so those in reach from anywhere
+/// closer are among them.
+const SPLASH_RESCAN_TICKS: f32 = 4.0;
+/// Further out still, so a target speeding up doesn't send them looking again straight away
+const SPLASH_RESCAN_SLACK: f32 = 4.0;
 
 /// Points on a player to aim at, best first, relative to their origin
 pub(super) fn aim_points(
@@ -63,17 +66,26 @@ fn sphere_directions() -> &'static [Vec3] {
 /// Splash spots around one target, looked for again only once they've moved a little way
 #[derive(Default)]
 pub(super) struct SplashSpots {
-    /// Center they were looked for around, and each spot's surface point and where to aim
-    scanned: Option<(Vec3, Vec<(Vec3, Vec3)>)>,
+    scanned: Option<Scan>,
+}
+
+/// Splash spots looked for around one center
+struct Scan {
+    center: Vec3,
+    /// How far past reach they were looked for, so how far the target can get before looking again
+    rescan: f32,
+    /// Each spot's surface point and where to aim
+    spots: Vec<(Vec3, Vec3)>,
 }
 
 impl SplashSpots {
-    /// Spots on surfaces around a target standing at `origin` that a blast would reach them from,
-    /// facing `eye` and closest first
+    /// Spots on surfaces around a target standing at `origin` and covering `travel` a tick that a
+    /// blast would reach them from, facing `eye` and closest first
     pub(super) fn near(
         &mut self,
         shooter: &Player,
         origin: Vec3,
+        travel: f32,
         target: &Entity,
         info: &ProjectileInfo,
         eye: &Vec3,
@@ -85,12 +97,17 @@ impl SplashSpots {
         if self
             .scanned
             .as_ref()
-            .is_none_or(|(c, _)| c.distance_to(&center) > SPLASH_RESCAN)
+            .is_none_or(|scan| scan.center.distance_to(&center) > scan.rescan)
         {
-            let spots = scan(shooter, center, target, info, eye, reach + SPLASH_RESCAN);
-            self.scanned = Some((center, spots));
+            let rescan = travel * SPLASH_RESCAN_TICKS + SPLASH_RESCAN_SLACK;
+            let spots = scan(shooter, center, target, info, eye, reach + rescan);
+            self.scanned = Some(Scan {
+                center,
+                rescan,
+                spots,
+            });
         }
-        let (_, spots) = self.scanned.as_ref().unwrap();
+        let spots = &self.scanned.as_ref().unwrap().spots;
         let mut near: Vec<(f32, Vec3)> = spots
             .iter()
             .map(|(surface, aim)| (surface.distance_to(&center), *aim))
@@ -120,7 +137,6 @@ fn scan(
         .iter()
         .filter_map(|dir| {
             let ray = Ray::init(&center, &(center + *dir * reach));
-            count_trace();
             let trace = Interfaces::engine_trace().trace(&ray, mask::SOLID, &filter);
             if trace.start_solid || trace.fraction >= 1.0 {
                 return None;
@@ -131,37 +147,4 @@ fn scan(
             (normal.dot(&(*eye - point)) > 0.0).then_some((trace.end_pos, point))
         })
         .collect()
-}
-
-/// Floors flatter than this can be aimed at under a target
-const FLOOR_NORMAL: f32 = 0.7;
-
-/// Where to aim on the floor under flat `spot`, at about the height of `predicted`, the origin of
-/// a target on the ground there. None without floor, where the floor faces away from `eye`, or
-/// where the world would keep a blast there from reaching them.
-pub(super) fn floor_spot(
-    shooter: &Player,
-    spot: Vec3,
-    predicted: &Vec3,
-    target: &Entity,
-    info: &ProjectileInfo,
-    eye: &Vec3,
-) -> Option<Vec3> {
-    let filter = TraceFilter::simple(shooter, info.group, Some(target));
-    let above = Vec3::new(spot.x, spot.y, predicted.z + 24.0);
-    let below = Vec3::new(spot.x, spot.y, predicted.z - 48.0);
-    count_trace();
-    let trace = Interfaces::engine_trace().trace(&Ray::init(&above, &below), mask::SOLID, &filter);
-    if trace.start_solid || trace.fraction >= 1.0 {
-        return None;
-    }
-    let normal = trace.plane_normal();
-    let point = trace.end_pos + normal * (info.hull + 1.0);
-    if normal.z < FLOOR_NORMAL || normal.dot(&(*eye - point)) <= 0.0 {
-        return None;
-    }
-    let center = *predicted + Vec3::new(0.0, 0.0, (target.mins().z + target.maxs().z) / 2.0);
-    count_trace();
-    let trace = Interfaces::engine_trace().trace(&Ray::init(&point, &center), mask::SOLID, &filter);
-    (trace.fraction >= 1.0).then_some(point)
 }

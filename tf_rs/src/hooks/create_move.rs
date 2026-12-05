@@ -3,8 +3,7 @@ use std::ffi::c_void;
 use crate::{
     config::Config,
     features::{
-        aimbot, backtrack, engine_prediction::Prediction, fake_ping, movement, prediction_log,
-        sticky,
+        aimbot, backtrack, engine_prediction::Prediction, fake_ping, movement, projectile, sticky,
     },
     globals::Globals,
     helpers,
@@ -58,6 +57,7 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
         return rc;
     }
 
+    projectile::take_back_out(unsafe { &mut *cmd });
     movement::bunnyhop(&localplayer, cmd, &config);
     let prediction = Prediction::start(&localplayer, cmd);
     let choice = aimbot::run(&localplayer, cmd, &config);
@@ -70,9 +70,6 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
     }
     backtrack::run(&localplayer, cmd, &config, choice);
     drop(prediction);
-    if config.aimbot.projectile && config.aimbot.log_prediction {
-        prediction_log::sample(&localplayer, &config);
-    }
 
     let pressed = Globals::read().thirdperson_pressed;
     unsafe {

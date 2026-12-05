@@ -1,10 +1,12 @@
 use std::{ffi::c_void, ops::Deref};
 
+use once_cell::sync::OnceCell;
+
 use crate::{
     interfaces::Interfaces,
     offset_get,
     traits::FromRaw,
-    types::{Entity, Matrix3x4, Vec3, Weapon},
+    types::{Entity, Matrix3x4, Vec3, Weapon, datamap},
     vfunc,
 };
 
@@ -129,9 +131,37 @@ impl Player {
         self.active_weapon_() & 0xFFF
     }
 
+    /// Entity indexes of the weapons carried, the held one included
+    pub fn weapon_indexes(&self) -> Vec<i32> {
+        // m_hMyWeapons isn't at a fixed place across builds the way the others here are
+        static FIELD: OnceCell<Option<(usize, usize)>> = OnceCell::new();
+        let field = FIELD.get_or_init(|| {
+            let field = datamap::find_field(self.pred_desc_map(), c"m_hMyWeapons");
+            if field.is_none() {
+                log::warn!("m_hMyWeapons not found, can't switch weapons");
+            }
+            field
+        });
+        let Some((offset, count)) = *field else {
+            return Vec::new();
+        };
+        (0..count)
+            .map(|i| unsafe { *self.field::<u32>(offset + i * 4) })
+            .filter(|&handle| handle != u32::MAX && handle != 0)
+            .map(|handle| (handle & 0xFFF) as i32)
+            .collect()
+    }
+
+    /// The held weapon, only while the entity in its slot is still the one the handle names. A
+    /// stale handle's slot can hold some other entity, whose vtable has no weapon functions.
     pub fn active_weapon(&self) -> Option<Weapon> {
-        let index = self.active_weapon_index();
-        Interfaces::entity_list().get_client_entity::<Weapon>(index)
+        let handle = self.active_weapon_() as u32;
+        if handle == u32::MAX {
+            return None;
+        }
+        let entity =
+            Interfaces::entity_list().get_client_entity::<Entity>(self.active_weapon_index())?;
+        (entity.ref_handle() == handle).then(|| Weapon::from_raw(entity.this))
     }
 
     pub fn eye_pos(&self) -> Vec3 {
