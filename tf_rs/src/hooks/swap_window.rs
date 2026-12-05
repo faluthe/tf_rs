@@ -31,8 +31,8 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     shot_feed::frame();
     let (notifications_moved, is_spectated) = {
         let config = Config::read();
-        let is_spectated = localplayer
-            .map(|localplayer| spectator_list::draw(&localplayer, &config, &nuklear));
+        let is_spectated =
+            localplayer.map(|localplayer| spectator_list::draw(&localplayer, &config, &nuklear));
         let notifications_moved = notifications::draw(&nuklear, &config);
         (notifications_moved, is_spectated)
     };
