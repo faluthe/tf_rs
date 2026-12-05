@@ -52,7 +52,6 @@ pub extern "C" fn hk_paint_traverse(
             esp::draw_prediction(localplayer, &surface, &config);
             blast_jump::draw(localplayer, &surface, &config);
             hit_chance::draw(localplayer, &surface, &config);
-            hit_chance::draw_calibration(localplayer, &surface, &config);
             spectator_list::draw_disabled(&surface, &config);
         }
     }
