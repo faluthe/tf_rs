@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::{
     config::Config,
     features::{
-        aimbot,
+        aimbot::{self, Pick, Selected},
         backtrack::{self, Choice},
         engine_prediction,
         movesim::{MoveSim, Strafe},
@@ -242,10 +242,6 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         AIMED_SWING.store(false, Ordering::Relaxed);
     }
     let can_attack = localplayer.can_attack();
-    if !swinging && !can_attack {
-        Globals::write().target = None;
-        return Choice::Auto;
-    }
     let lead = if swinging {
         (smack_time - now).max(0.0)
     } else if knife || !aim.swing_prediction {
@@ -254,12 +250,37 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         weapon.smack_delay()
     };
 
-    let backstab_only = knife && aim.auto_backstab;
-    let found = find_target(localplayer, weapon, cmd, config, lead, knife, backstab_only);
-    Globals::write().target = found.as_ref().map(|f| Target {
-        target_index: f.index,
+    // Only the enemy nearest the crosshair for their range is swung at, out of reach even running
+    // at each other doesn't count. It's marked whether or not a swing would connect.
+    let eye = eye_at(localplayer, cmd, lead, config);
+    let crosshair = aimbot::Crosshair::new(aim, eye, cmd.view_angles);
+    let selected = aimbot::select(
+        localplayer,
+        &crosshair,
+        false,
+        |_, player| {
+            (player.origin().distance_to(&eye) <= 600.0)
+                .then(|| (player.hull().aim_point(&eye), ()))
+        },
+        |_, _| (),
+    );
+    aimbot::publish(selected.as_ref().map(|s| Target {
+        target_index: s.index,
         should_headshot: false,
-    });
+    }));
+    if !swinging && !can_attack {
+        return Choice::Auto;
+    }
+    let Some(Selected {
+        pick: Pick::Player(player),
+        ..
+    }) = selected
+    else {
+        return Choice::Auto;
+    };
+
+    let backstab_only = knife && aim.auto_backstab;
+    let found = find_swing(weapon, &crosshair, config, lead, &player, backstab_only);
     let Some(found) = found else {
         return Choice::Auto;
     };
@@ -289,101 +310,75 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
 }
 
-/// A swing landing `lead` seconds from now at the enemy nearest the crosshair for their range,
-/// aiming at their closest record it would connect with, or none if it wouldn't connect. With a
-/// knife any record that can be backstabbed comes first, aiming the way that stabs it
-fn find_target(
-    localplayer: &Player,
+/// A swing landing `lead` seconds from now at the selected player, aiming at their closest record
+/// it would connect with, or none if it wouldn't connect. With a knife any record that can be
+/// backstabbed comes first, aiming the way that stabs it
+fn find_swing(
     weapon: &Weapon,
-    cmd: &UserCmd,
+    crosshair: &aimbot::Crosshair,
     config: &Config,
     lead: f32,
-    knife: bool,
+    player: &Player,
     backstab_only: bool,
 ) -> Option<Found> {
     let aim = &config.aimbot;
+    let (i, eye, knife) = (player.index(), crosshair.eye, weapon.is_knife());
     // Only the angles change between swings, the rest is worked out once
-    let eye = eye_at(localplayer, cmd, lead, config);
-    let swing = Swing::new(weapon, eye, &cmd.view_angles);
+    let swing = Swing::new(weapon, eye, &crosshair.view);
     let strafe = Strafe::from(aim);
-    // Locked once for every player rather than for each of them
     let lookup = backtrack::Lookup::new(config);
     let mut best: Option<Found> = None;
 
-    // Only the enemy nearest the crosshair for their range is swung at, out of reach even
-    // running at each other doesn't count
-    let chosen = helpers::enemies(localplayer, aim.ignore_invis)
-        .filter(|(_, player)| player.origin().distance_to(&eye) <= 600.0)
-        .map(|(i, player)| {
-            let point = player.hull().aim_point(&eye);
-            let fov = cmd
-                .view_angles
-                .fov_to(&helpers::calculate_angle(&eye, &point));
-            (
-                i,
-                player,
-                aimbot::fov_score(aim, fov, eye.distance_to(&point)),
-            )
-        })
-        .filter(|(_, _, score)| *score <= 1.0)
-        .min_by(|a, b| a.2.total_cmp(&b.2));
+    // Where the server will check: backtrack records still usable when the swing lands,
+    // otherwise where they'll have moved to by then
+    let mut records = lookup
+        .candidates(i, lead)
+        .map(|(hull, sim_time)| (hull, Some(sim_time)))
+        .peekable();
+    let now = records.peek().is_none().then(|| {
+        let hull = predicted_hull(player, lead, strafe).unwrap_or_else(|| player.hull());
+        (hull, None)
+    });
 
-    if let Some((i, player, _)) = chosen {
-        // Where the server will check: backtrack records still usable when the swing lands,
-        // otherwise where they'll have moved to by then
-        let mut records = lookup
-            .candidates(i, lead)
-            .map(|(hull, sim_time)| (hull, Some(sim_time)))
-            .peekable();
-        let now = records.peek().is_none().then(|| {
-            let hull = predicted_hull(&player, lead, strafe).unwrap_or_else(|| player.hull());
-            (hull, None)
-        });
-
-        let target_yaw = player.eye_yaw();
-        for (hull, sim_time) in records.chain(now) {
-            if swing.out_of_reach(&hull) {
-                continue;
-            }
-            let point = hull.aim_point(&eye);
-            let angles = helpers::calculate_angle(&eye, &point);
-            let fov = cmd.view_angles.fov_to(&angles);
-            if aimbot::fov_score(aim, fov, eye.distance_to(&point)) > 1.0 {
-                continue;
-            }
-            let stab = knife
-                .then(|| backstab_angles(&swing, &angles, &hull, target_yaw))
-                .flatten();
-            let (angles, backstab) = match stab {
-                Some(stab) => (stab, true),
-                None if backstab_only => continue,
-                None => {
-                    if !swing.along(&angles).hits(&hull) {
-                        continue;
-                    }
-                    (angles, false)
+    let target_yaw = player.eye_yaw();
+    for (hull, sim_time) in records.chain(now) {
+        if swing.out_of_reach(&hull) {
+            continue;
+        }
+        let point = hull.aim_point(&eye);
+        if crosshair.score(&point) > 1.0 {
+            continue;
+        }
+        let angles = helpers::calculate_angle(&eye, &point);
+        let stab = knife
+            .then(|| backstab_angles(&swing, &angles, &hull, target_yaw))
+            .flatten();
+        let (angles, backstab) = match stab {
+            Some(stab) => (stab, true),
+            None if backstab_only => continue,
+            None => {
+                if !swing.along(&angles).hits(&hull) {
+                    continue;
                 }
-            };
-
-            let (dx, dy, dz) = (point.x - eye.x, point.y - eye.y, point.z - eye.z);
-            let distance = dx * dx + dy * dy + dz * dz;
-            // Same distance, the newer record relies less on timing
-            let better = best.as_ref().is_none_or(|b| {
-                (backstab, -distance) > (b.backstab, -b.distance)
-                    || (backstab == b.backstab
-                        && distance == b.distance
-                        && sim_time > b.sim_time
-                        && b.index == i)
-            });
-            if better {
-                best = Some(Found {
-                    index: i,
-                    angles,
-                    sim_time,
-                    distance,
-                    backstab,
-                });
+                (angles, false)
             }
+        };
+
+        let (dx, dy, dz) = (point.x - eye.x, point.y - eye.y, point.z - eye.z);
+        let distance = dx * dx + dy * dy + dz * dz;
+        // Same distance, the newer record relies less on timing
+        let better = best.as_ref().is_none_or(|b| {
+            (backstab, -distance) > (b.backstab, -b.distance)
+                || (backstab == b.backstab && distance == b.distance && sim_time > b.sim_time)
+        });
+        if better {
+            best = Some(Found {
+                index: i,
+                angles,
+                sim_time,
+                distance,
+                backstab,
+            });
         }
     }
     best

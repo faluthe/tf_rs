@@ -13,8 +13,8 @@ use crate::{
     types::{Entity, Player, Ray, TraceFilter, UserCmd, Vec3, Weapon, user_cmd::Buttons},
 };
 
-struct Candidate {
-    target: Target,
+/// Where a hitscan shot at the selected target goes
+struct Shot {
     angle: Vec3,
     /// Simulation time of the backtrack record aimed at, none for where the target is now
     sim_time: Option<f32>,
@@ -32,12 +32,12 @@ fn world_visible(from: &Vec3, to: &Vec3) -> bool {
 pub fn run(localplayer: &Player, cmd: *mut UserCmd, config: &Config) -> Choice {
     let cmd = unsafe { &mut *cmd };
     if !config.aimbot.master || Globals::read().is_spectated {
-        Globals::write().target = None;
+        publish(None);
         return Choice::Auto;
     }
 
     let Some(weapon) = localplayer.active_weapon() else {
-        Globals::write().target = None;
+        publish(None);
         return Choice::Auto;
     };
 
@@ -49,30 +49,50 @@ pub fn run(localplayer: &Player, cmd: *mut UserCmd, config: &Config) -> Choice {
         if config.aimbot.projectile {
             projectile::run(localplayer, &weapon, cmd, config);
         } else {
-            Globals::write().target = None;
+            publish(None);
         }
         // Projectiles aren't lag compensated
         return Choice::Keep;
     }
 
     if !weapon.is_hitscan() {
-        Globals::write().target = None;
+        publish(None);
         return Choice::Auto;
     }
 
-    let best = get_target(localplayer, &weapon, &cmd.view_angles, config);
-    Globals::write().target = best.as_ref().map(|c| c.target.clone());
+    let crosshair = Crosshair::new(&config.aimbot, localplayer.eye_pos(), cmd.view_angles);
+    let selected = select_hitscan(localplayer, &weapon, &crosshair, config);
+    publish(selected.as_ref().map(|s| Target {
+        target_index: s.index,
+        should_headshot: s.data.headshot,
+    }));
+    let Some(selected) = selected else {
+        return Choice::Auto;
+    };
+    aim_hitscan(localplayer, &weapon, cmd, &crosshair, config, selected)
+}
 
-    let Some(best) = best else {
+/// Shoot at the selected target if one of its points can be seen
+fn aim_hitscan(
+    localplayer: &Player,
+    weapon: &Weapon,
+    cmd: &mut UserCmd,
+    crosshair: &Crosshair,
+    config: &Config,
+    selected: Selected<HitscanPoints>,
+) -> Choice {
+    let index = selected.index;
+    let headshot = selected.data.headshot;
+    let Some(shot) = hitscan_shot(localplayer, crosshair, selected) else {
         return Choice::Auto;
     };
     // Shoot at the record we aimed at, buildings and the present don't need a tick
-    let choice = match best.sim_time {
-        Some(sim_time) => Choice::Record(best.target.target_index, sim_time),
+    let choice = match shot.sim_time {
+        Some(sim_time) => Choice::Record(index, sim_time),
         None => Choice::Keep,
     };
 
-    if best.target.should_headshot && weapon.spread() > 0.0 {
+    if headshot && weapon.spread() > 0.0 {
         return choice;
     }
 
@@ -80,13 +100,138 @@ pub fn run(localplayer: &Player, cmd: *mut UserCmd, config: &Config) -> Choice {
     let attacking = (cmd.buttons & Buttons::InAttack as i32) != 0;
 
     if wants_aim(&config.aimbot, key_down, attacking) && localplayer.can_attack() {
-        cmd.view_angles = best.angle;
+        cmd.view_angles = shot.angle;
         if key_down {
             cmd.buttons |= Buttons::InAttack as i32;
         }
     }
 
     choice
+}
+
+/// Set the target the ESP marks, whether or not there's a shot at it this tick
+pub fn publish(target: Option<Target>) {
+    Globals::write().target = target;
+}
+
+/// An enemy the aimbot can go for
+#[derive(Clone, Copy)]
+pub enum Pick {
+    Player(Player),
+    Building(Entity),
+}
+
+/// The enemy the aimbot goes for this tick, chosen before working out whether there's a shot
+pub struct Selected<T> {
+    pub index: i32,
+    pub pick: Pick,
+    /// How far away the point it was ranked by is
+    pub distance: f32,
+    /// What the weapon worked out about it while ranking it
+    pub data: T,
+}
+
+/// Where the crosshair is, to rank targets by how far off it they are for their range
+pub struct Crosshair<'a> {
+    pub eye: Vec3,
+    pub view: Vec3,
+    aim: &'a AimbotConfig,
+}
+
+impl<'a> Crosshair<'a> {
+    pub fn new(aim: &'a AimbotConfig, eye: Vec3, view: Vec3) -> Self {
+        Crosshair { eye, view, aim }
+    }
+
+    /// How far off the crosshair `pos` is, as a share of how far it may be
+    pub fn score(&self, pos: &Vec3) -> f32 {
+        let fov = self.view.fov_to(&helpers::calculate_angle(&self.eye, pos));
+        fov_score(self.aim, fov, self.eye.distance_to(pos))
+    }
+}
+
+/// The middle of an entity's box
+pub fn middle(entity: &Entity) -> Vec3 {
+    entity.origin() + (entity.mins() + entity.maxs()) * 0.5
+}
+
+/// Category of player `index` in the player list
+fn player_category(index: i32) -> u8 {
+    let info = Interfaces::engine_client().get_player_info(index);
+    let guid = str::from_utf8(&info.guid)
+        .unwrap_or("")
+        .trim_end_matches('\0');
+    player_db::get(guid).index()
+}
+
+/// The enemy nearest the crosshair for their range, the priority category first and the ignored
+/// one left out. `player` gives the point a player is ranked by along with what to keep about
+/// them, none to pass them over. With `buildings` enemy buildings are ranked by their middle.
+pub fn select<T>(
+    localplayer: &Player,
+    crosshair: &Crosshair,
+    buildings: bool,
+    mut player: impl FnMut(i32, &Player) -> Option<(Vec3, T)>,
+    mut building: impl FnMut(i32, &Entity) -> T,
+) -> Option<Selected<T>> {
+    let aim = crosshair.aim;
+    let mut best: Option<(bool, f32, Selected<T>)> = None;
+    // Ranked by priority first, then nearest the crosshair, taken only at a score of 1 or under
+    let ahead = |best: &Option<(bool, f32, Selected<T>)>, priority: bool, score: f32| {
+        score <= 1.0
+            && best
+                .as_ref()
+                .is_none_or(|b| (priority, -score) > (b.0, -b.1))
+    };
+
+    let categories = aim.ignore_category > 0 || aim.priority_category > 0;
+    for (i, p) in helpers::enemies(localplayer, aim.ignore_invis) {
+        let category = if categories { player_category(i) } else { 0 };
+        let priority = aim.priority_category > 0 && category == aim.priority_category;
+        if !priority && aim.ignore_category > 0 && category == aim.ignore_category {
+            continue;
+        }
+        let Some((point, data)) = player(i, &p) else {
+            continue;
+        };
+        let score = crosshair.score(&point);
+        if ahead(&best, priority, score) {
+            let distance = crosshair.eye.distance_to(&point);
+            best = Some((
+                priority,
+                score,
+                Selected {
+                    index: i,
+                    pick: Pick::Player(p),
+                    distance,
+                    data,
+                },
+            ));
+        }
+    }
+
+    // The scan walks every entity, skip it unless buildings are wanted
+    if buildings && aim.building_aim {
+        for (i, entity) in helpers::enemy_buildings(localplayer) {
+            let point = middle(&entity);
+            let score = crosshair.score(&point);
+            if ahead(&best, false, score) {
+                let distance = crosshair.eye.distance_to(&point);
+                let data = building(i, &entity);
+                best = Some((
+                    false,
+                    score,
+                    Selected {
+                        index: i,
+                        pick: Pick::Building(entity),
+                        distance,
+                        data,
+                    },
+                ));
+            }
+        }
+    }
+    best.map(|b| b.2)
 }
 
 /// How far `distance` is from the close range towards the far range, 0 to 1, always 0 with range
@@ -132,131 +277,87 @@ pub fn wants_aim(aim: &AimbotConfig, key_down: bool, attacking: bool) -> bool {
     }
 }
 
-/// Where a target can be shot at, as the hitscan aimbot ranks them
-struct Pick {
-    target: Target,
-    /// Entity checked for visibility, buildings are traced to with the entity
-    entity: Entity,
+/// Where the selected hitscan target can be shot at
+struct HitscanPoints {
+    headshot: bool,
     /// Each point with its backtrack record, none for where the target is now
     points: Vec<(Vec3, Option<f32>)>,
-    /// Ranked first whatever their field of view
-    priority: bool,
-    score: f32,
 }
 
-/// The target nearest the crosshair for its range, priority category first, and the point on it
-/// nearest the crosshair that can be seen. Only that target is shot at: when none of its points
-/// can be seen there is no shot.
+/// The hitscan target, ranked by its point nearest the crosshair
 // TODO: Add sentry + other entity checks
-fn get_target(
+fn select_hitscan(
     localplayer: &Player,
     weapon: &Weapon,
-    view_angle: &Vec3,
+    crosshair: &Crosshair,
     config: &Config,
-) -> Option<Candidate> {
-    let aim = &config.aimbot;
-    let shoot_pos = localplayer.eye_pos();
-    let score = |pos: &Vec3| {
-        let fov = view_angle.fov_to(&helpers::calculate_angle(&shoot_pos, pos));
-        fov_score(aim, fov, shoot_pos.distance_to(pos))
-    };
-    let mut best: Option<Pick> = None;
-    let mut offer = |pick: Pick| {
-        let ahead = best
-            .as_ref()
-            .is_none_or(|b| (pick.priority, -pick.score) > (b.priority, -b.score));
-        if pick.score <= 1.0 && ahead {
-            best = Some(pick);
-        }
-    };
-
-    for (i, player) in helpers::enemies(localplayer, aim.ignore_invis) {
-        let player_cat = if aim.ignore_category > 0 || aim.priority_category > 0 {
-            let info = Interfaces::engine_client().get_player_info(i);
-            let guid = str::from_utf8(&info.guid)
-                .unwrap_or("")
-                .trim_end_matches('\0');
-            player_db::get(guid).index()
-        } else {
-            0
-        };
-
-        let is_priority = aim.priority_category > 0 && player_cat == aim.priority_category;
-
-        if !is_priority && aim.ignore_category > 0 && player_cat == aim.ignore_category {
-            continue;
-        }
-
-        let headshot = player.health() > 50 && weapon.can_headshot();
-
-        // With backtrack the server rewinds to whichever record we pick, so aim at those
-        let points: Vec<(Vec3, Option<f32>)> = if config.backtrack.enabled {
-            backtrack::aim_points(i, config)
-                .into_iter()
-                .map(|(sim_time, head, body)| (if headshot { head } else { body }, Some(sim_time)))
-                .collect()
-        } else {
-            let bone_id = if headshot {
-                player.head_bone_id()
+) -> Option<Selected<HitscanPoints>> {
+    select(
+        localplayer,
+        crosshair,
+        true,
+        |i, player| {
+            let headshot = player.health() > 50 && weapon.can_headshot();
+            // With backtrack the server rewinds to whichever record we pick, so aim at those
+            let points: Vec<(Vec3, Option<f32>)> = if config.backtrack.enabled {
+                backtrack::aim_points(i, config)
+                    .into_iter()
+                    .map(|(sim_time, head, body)| {
+                        (if headshot { head } else { body }, Some(sim_time))
+                    })
+                    .collect()
             } else {
-                1 // Torso
+                let bone_id = if headshot {
+                    player.head_bone_id()
+                } else {
+                    1 // Torso
+                };
+                player
+                    .get_bone_position(bone_id)
+                    .map(|pos| (pos, None))
+                    .into_iter()
+                    .collect()
             };
-            player
-                .get_bone_position(bone_id)
-                .map(|pos| (pos, None))
-                .into_iter()
-                .collect()
-        };
-        let Some(nearest) = points
-            .iter()
-            .map(|(pos, _)| score(pos))
-            .min_by(f32::total_cmp)
-        else {
-            continue;
-        };
-        offer(Pick {
-            target: Target {
-                target_index: i,
-                should_headshot: headshot,
-            },
-            entity: *player,
-            points,
-            priority: is_priority,
-            score: nearest,
-        });
-    }
+            let nearest = points
+                .iter()
+                .map(|(pos, _)| (crosshair.score(pos), *pos))
+                .min_by(|a, b| a.0.total_cmp(&b.0))?
+                .1;
+            Some((nearest, HitscanPoints { headshot, points }))
+        },
+        |_, entity| HitscanPoints {
+            headshot: false,
+            points: vec![(middle(entity), None)],
+        },
+    )
+}
 
-    if aim.building_aim {
-        for (i, entity) in helpers::enemy_buildings(localplayer) {
-            let center = entity.origin() + (entity.mins() + entity.maxs()) * 0.5;
-            offer(Pick {
-                target: Target {
-                    target_index: i,
-                    should_headshot: false,
-                },
-                entity,
-                points: vec![(center, None)],
-                priority: false,
-                score: score(&center),
-            });
-        }
-    }
-
-    let pick = best?;
-    let mut points: Vec<(f32, Vec3, Option<f32>)> = pick
+/// The point on the selected target nearest the crosshair that can be seen. Only that target is
+/// shot at: when none of its points can be seen there is no shot.
+fn hitscan_shot(
+    localplayer: &Player,
+    crosshair: &Crosshair,
+    selected: Selected<HitscanPoints>,
+) -> Option<Shot> {
+    let shoot_pos = crosshair.eye;
+    let entity = match selected.pick {
+        Pick::Player(player) => player.ent,
+        Pick::Building(entity) => entity,
+    };
+    let mut points: Vec<(f32, Vec3, Option<f32>)> = selected
+        .data
         .points
         .into_iter()
-        .map(|(pos, sim_time)| (score(&pos), pos, sim_time))
+        .map(|(pos, sim_time)| (crosshair.score(&pos), pos, sim_time))
         .filter(|(score, _, _)| *score <= 1.0)
         .collect();
     points.sort_by(|a, b| a.0.total_cmp(&b.0));
     points.into_iter().find_map(|(_, pos, sim_time)| {
         let visible = match sim_time {
             Some(_) => world_visible(&shoot_pos, &pos),
-            None => helpers::is_ent_visible(&shoot_pos, &pos, &pick.entity, localplayer),
+            None => helpers::is_ent_visible(&shoot_pos, &pos, &entity, localplayer),
         };
-        visible.then(|| Candidate {
-            target: pick.target.clone(),
+        visible.then(|| Shot {
             angle: helpers::calculate_angle(&shoot_pos, &pos),
             sim_time,
         })

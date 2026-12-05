@@ -16,7 +16,7 @@ use std::sync::atomic;
 use crate::{
     config::Config,
     features::{
-        aimbot,
+        aimbot::{self, Pick, Selected},
         movesim::{MoveSim, Strafe},
     },
     globals::{Globals, PredictionPaths, Target},
@@ -53,7 +53,6 @@ const BODY_RADIUS: f32 = 24.0;
 
 struct Found {
     index: i32,
-    building: bool,
     angles: Vec3,
     time: f32,
     /// Chance an explosive lands near enough to throw its target
@@ -95,7 +94,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     track_in_flight(localplayer);
     let aim = &config.aimbot;
     let Some(info) = weapon_info(localplayer, weapon) else {
-        Globals::write().target = None;
+        aimbot::publish(None);
         return;
     };
 
@@ -126,8 +125,26 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     } else {
         aimbot::wants_aim(aim, key_down, attacking)
     };
+    // Only the target nearest the crosshair for its range is shot at, the rest aren't simulated.
+    // It's marked whether or not there's a shot at it this tick.
+    let eye = localplayer.eye_pos();
+    let crosshair = aimbot::Crosshair::new(aim, eye, cmd.view_angles);
+    let selected = aimbot::select(
+        localplayer,
+        &crosshair,
+        true,
+        |_, p| Some((p.origin() + Vec3::new(0.0, 0.0, p.maxs().z / 2.0), ())),
+        |_, _| (),
+    );
+    aimbot::publish(selected.as_ref().map(|s| Target {
+        target_index: s.index,
+        should_headshot: info.headshot && matches!(s.pick, Pick::Player(_)),
+    }));
+    let Some(selected) = selected else {
+        return;
+    };
+
     if !looking {
-        Globals::write().target = None;
         // Still look for a shot to draw, without aiming or firing it. Only every few commands,
         // it's as costly as aiming and the drawn spot lasts until the next look.
         let last = LAST_PREVIEW.load(atomic::Ordering::Relaxed);
@@ -136,7 +153,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
             LAST_PREVIEW.store(cmd.command_number, atomic::Ordering::Relaxed);
             // Drawn as the key would take it
             let min_chance = if key { hit_chance } else { 0.0 };
-            let (found, _) = find_target(localplayer, cmd, config, info, min_chance);
+            let (found, _) = find_shot(localplayer, config, info, &selected, min_chance);
             if let Some(found) = found {
                 preview(&found.paths);
             }
@@ -144,11 +161,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         return;
     }
 
-    let (found, waiting) = find_target(localplayer, cmd, config, info, min_chance);
-    Globals::write().target = found.as_ref().map(|f| Target {
-        target_index: f.index,
-        should_headshot: info.headshot && !f.building,
-    });
+    let (found, waiting) = find_shot(localplayer, config, info, &selected, min_chance);
     let Some(found) = found else {
         // Hold fire until our last shot lands rather than waste one
         if !info.charge && waiting {
@@ -225,13 +238,13 @@ pub fn view_path(localplayer: &Player) -> Option<Vec<Vec3>> {
     Some(path)
 }
 
-/// The shot to take, and whether a target was passed over to wait for one of our shots already
-/// on its way
-fn find_target(
+/// The shot to take at the selected target, and whether it was passed over to wait for one of
+/// our shots already on its way
+fn find_shot(
     localplayer: &Player,
-    cmd: &UserCmd,
     config: &Config,
     info: ProjectileInfo,
+    selected: &Selected<()>,
     min_chance: f32,
 ) -> (Option<Found>, bool) {
     let aim = &config.aimbot;
@@ -240,43 +253,7 @@ fn find_target(
     let max_ticks = ((aim.max_sim_time as f32 / 1000.0).min(info.lifetime) / tick) as i32;
     let solver = Solver::new(localplayer, eye, info, max_ticks as f32 * tick);
 
-    // Only the target nearest the crosshair for its range is shot at, the rest aren't simulated
-    let score = |center: &Vec3| {
-        let fov = cmd
-            .view_angles
-            .fov_to(&helpers::calculate_angle(&eye, center));
-        aimbot::fov_score(aim, fov, eye.distance_to(center))
-    };
-    let players = helpers::enemies(localplayer, aim.ignore_invis).map(|(_, p)| {
-        let center = p.origin() + Vec3::new(0.0, 0.0, p.maxs().z / 2.0);
-        (score(&center), eye.distance_to(&center), Pick::Player(p))
-    });
-    // The scan walks every entity, skip it unless buildings are wanted
-    let buildings = aim
-        .building_aim
-        .then(|| helpers::enemy_buildings(localplayer))
-        .into_iter()
-        .flatten()
-        .map(|(index, building)| {
-            let center = building.origin() + (building.mins() + building.maxs()) * 0.5;
-            (
-                score(&center),
-                eye.distance_to(&center),
-                Pick::Building(index, building),
-            )
-        });
-    let Some((_, distance, pick)) = players
-        .chain(buildings)
-        .filter(|(score, _, _)| *score <= 1.0)
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-    else {
-        return (None, false);
-    };
-
-    let index = match &pick {
-        Pick::Player(p) => p.index(),
-        Pick::Building(index, _) => *index,
-    };
+    let index = selected.index;
     let wait_for = aim
         .wait_for_shot
         .then(landings)
@@ -294,22 +271,16 @@ fn find_target(
         max_ticks,
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
-        min_chance: min_chance * aimbot::hit_chance_scale(aim, distance),
+        min_chance: min_chance * aimbot::hit_chance_scale(aim, selected.distance),
         solver,
     };
 
     let mut diag = Tally::default();
-    let found = match pick {
+    let found = match selected.pick {
         Pick::Player(target) => search.target(&target, wait_for, &mut diag),
-        Pick::Building(index, building) => search.building(&building, index, wait_for, &mut diag),
+        Pick::Building(building) => search.building(&building, index, wait_for, &mut diag),
     };
     (found, diag.waiting)
-}
-
-/// A target ranked for the projectile aimbot
-enum Pick {
-    Player(Player),
-    Building(i32, Entity),
 }
 
 /// Why shots at a target were turned down, for telling when to stop looking
@@ -498,7 +469,6 @@ impl Search<'_> {
         let blast = hit.surface.then_some((hit.point, hit_reach));
         Some(Found {
             index: target.index(),
-            building: false,
             angles: hit.shot.solution.angles,
             time: hit.shot.solution.time,
             knockback: chance,
@@ -601,7 +571,6 @@ impl Search<'_> {
         }
         Some(Found {
             index,
-            building: true,
             angles: shot.solution.angles,
             time: shot.solution.time,
             knockback: 1.0,
