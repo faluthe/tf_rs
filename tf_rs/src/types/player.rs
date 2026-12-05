@@ -152,9 +152,16 @@ impl Player {
             .collect()
     }
 
+    /// The held weapon, only while the entity in its slot is still the one the handle names. A
+    /// stale handle's slot can hold some other entity, whose vtable has no weapon functions.
     pub fn active_weapon(&self) -> Option<Weapon> {
-        let index = self.active_weapon_index();
-        Interfaces::entity_list().get_client_entity::<Weapon>(index)
+        let handle = self.active_weapon_() as u32;
+        if handle == u32::MAX {
+            return None;
+        }
+        let entity =
+            Interfaces::entity_list().get_client_entity::<Entity>(self.active_weapon_index())?;
+        (entity.ref_handle() == handle).then(|| Weapon::from_raw(entity.this))
     }
 
     pub fn eye_pos(&self) -> Vec3 {

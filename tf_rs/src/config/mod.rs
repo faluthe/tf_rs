@@ -565,6 +565,16 @@ struct_with_serialize! {
         /// With the aim key on, also aim shots fired normally
         pub aim_when_firing: bool,
         pub fov: i32,
+        /// Narrow the field of view, and for projectiles raise the hit chance, the further away a
+        /// target is, from `close_range` to `far_range`. `fov` and the hit chance set apply up
+        /// close and far away respectively.
+        pub range_scale: bool,
+        pub close_range: i32,
+        pub far_range: i32,
+        /// Field of view at `far_range` and beyond
+        pub far_fov: i32,
+        /// Percent of the hit chance set a projectile shot needs at `close_range` and closer
+        pub close_hit_chance: i32,
         pub draw_fov: bool,
         pub ignore_category: u8,
         pub priority_category: u8,
@@ -605,8 +615,6 @@ struct_with_serialize! {
         /// Draw where the shot the aimbot would take lands, before it's fired
         pub draw_aim_point: bool,
         pub aim_point_color: Color,
-        /// Write how far movement prediction is off to prediction.csv
-        pub log_prediction: bool,
     }
 }
 
@@ -629,6 +637,11 @@ impl Default for AimbotConfig {
             key: KeyConfig::default(),
             aim_when_firing: false,
             fov: 0,
+            range_scale: false,
+            close_range: 400,
+            far_range: 2000,
+            far_fov: 5,
+            close_hit_chance: 25,
             draw_fov: false,
             ignore_category: 0,
             priority_category: 0,
@@ -656,7 +669,6 @@ impl Default for AimbotConfig {
             view_path_color: Color::hex(0x00c8ff),
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
-            log_prediction: false,
         }
     }
 }
