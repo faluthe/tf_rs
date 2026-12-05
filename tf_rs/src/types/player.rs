@@ -1,10 +1,12 @@
 use std::{ffi::c_void, ops::Deref};
 
+use once_cell::sync::OnceCell;
+
 use crate::{
     interfaces::Interfaces,
     offset_get,
     traits::FromRaw,
-    types::{Entity, Matrix3x4, Vec3, Weapon},
+    types::{Entity, Matrix3x4, Vec3, Weapon, datamap},
     vfunc,
 };
 
@@ -127,6 +129,27 @@ impl Player {
     /// Entity index of the held weapon, the lower 12 bits of its handle
     pub fn active_weapon_index(&self) -> i32 {
         self.active_weapon_() & 0xFFF
+    }
+
+    /// Entity indexes of the weapons carried, the held one included
+    pub fn weapon_indexes(&self) -> Vec<i32> {
+        // m_hMyWeapons isn't at a fixed place across builds the way the others here are
+        static FIELD: OnceCell<Option<(usize, usize)>> = OnceCell::new();
+        let field = FIELD.get_or_init(|| {
+            let field = datamap::find_field(self.pred_desc_map(), c"m_hMyWeapons");
+            if field.is_none() {
+                log::warn!("m_hMyWeapons not found, can't switch weapons");
+            }
+            field
+        });
+        let Some((offset, count)) = *field else {
+            return Vec::new();
+        };
+        (0..count)
+            .map(|i| unsafe { *self.field::<u32>(offset + i * 4) })
+            .filter(|&handle| handle != u32::MAX && handle != 0)
+            .map(|handle| (handle & 0xFFF) as i32)
+            .collect()
     }
 
     /// The held weapon, only while the entity in its slot is still the one the handle names. A
