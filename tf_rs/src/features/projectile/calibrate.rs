@@ -145,8 +145,8 @@ pub fn observe() {
     }
 }
 
-/// Average chance and share caught over the newest samples, and how many
-pub fn calibration() -> Option<(f32, f32, usize)> {
+/// Average chance over the newest samples, how many of them caught their target, and how many
+pub fn calibration() -> Option<(f32, usize, usize)> {
     let calibration = CALIBRATION.lock().unwrap();
     let samples = &calibration.samples;
     let n = samples.len();
@@ -155,5 +155,5 @@ pub fn calibration() -> Option<(f32, f32, usize)> {
     }
     let chance: f32 = samples.iter().map(|(c, _)| c).sum();
     let caught = samples.iter().filter(|(_, c)| *c).count();
-    Some((chance / n as f32, caught as f32 / n as f32, n))
+    Some((chance / n as f32, caught, n))
 }

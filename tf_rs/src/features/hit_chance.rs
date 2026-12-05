@@ -34,7 +34,7 @@ pub fn draw(localplayer: &Player, surface: &Surface, config: &Config) {
 }
 
 /// Average hit chance of the newest shots found against how many of them would have caught the
-/// target, under the hit chance indicator
+/// target out of how many were found, under the hit chance indicator
 pub fn draw_calibration(localplayer: &Player, surface: &Surface, config: &Config) {
     let aim = &config.aimbot;
     if !aim.master || !aim.projectile {
@@ -49,11 +49,7 @@ pub fn draw_calibration(localplayer: &Player, surface: &Surface, config: &Config
     let Some((chance, caught, n)) = projectile::calibration() else {
         return;
     };
-    let text = format!(
-        "Chance {:.0}% / caught {:.0}% ({n})",
-        chance * 100.0,
-        caught * 100.0
-    );
+    let text = format!("HC {:.0}% [{caught}/{n}]", chance * 100.0);
     let (width, height) = Interfaces::engine_client().get_screen_size();
     let (w, _) = surface.get_text_size(super::esp::esp_font(surface), &text);
 
