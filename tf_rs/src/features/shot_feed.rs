@@ -313,6 +313,7 @@ impl Settled {
             .unwrap_or("")
             .trim_end_matches('\0')
             .to_string();
+        let short = shorten(&name);
         let chance = format!("{:.0}%", self.chance * 100.0);
         if self.hit() {
             let crit = if self.crit { " crit" } else { "" };
@@ -320,7 +321,7 @@ impl Settled {
             notifications::push(
                 Kind::Good,
                 format!("Hit for {}{crit}", self.damage),
-                format!("{name} · {chance} hit chance"),
+                format!("{short} · {chance} hit chance"),
                 chance,
             );
         } else {
@@ -328,11 +329,22 @@ impl Settled {
             notifications::push(
                 Kind::Bad,
                 "Missed".to_string(),
-                format!("{name} · {}", self.reason),
+                format!("{short} · {}", self.reason),
                 chance,
             );
         }
     }
+}
+
+/// Longest name a card shows before it is cut, so the reason after it still fits
+const NAME_MAX: usize = 16;
+
+fn shorten(name: &str) -> String {
+    if name.chars().count() <= NAME_MAX {
+        return name.to_string();
+    }
+    let cut: String = name.chars().take(NAME_MAX - 3).collect();
+    format!("{}...", cut.trim_end())
 }
 
 /// Why a shot that did no damage missed, worst first
