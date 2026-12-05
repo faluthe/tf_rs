@@ -5,7 +5,8 @@ use nuklear::{
 
 use crate::{
     config::Config,
-    interfaces::Interfaces,
+    globals::Globals,
+    interfaces::{Interfaces, Surface},
     types::{Player, rgba},
 };
 
@@ -99,4 +100,19 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
     nk.end();
 
     is_spectated
+}
+
+/// Red text under the crosshair, below the hit chance readouts, while the aimbot is holding off
+/// for a spectator
+pub fn draw_disabled(surface: &Surface, config: &Config) {
+    if !config.aimbot.master || !Globals::read().is_spectated {
+        return;
+    }
+    let text = "Aimbot disabled: spectated";
+    let (width, height) = Interfaces::engine_client().get_screen_size();
+    let (w, _) = surface.get_text_size(super::esp::esp_font(surface), text);
+
+    surface.draw_set_text_color_c(&rgba::RED);
+    surface.draw_set_text_pos(((width - w) / 2).max(0) as u32, (height / 2 + 88) as u32);
+    surface.draw_print_text(text);
 }
