@@ -18,7 +18,7 @@ use once_cell::sync::{Lazy, OnceCell};
 use crate::{
     config::AimbotConfig,
     helpers::{self, module},
-    interfaces::{Interfaces, mask},
+    interfaces::{Interfaces, mask, time_to_ticks},
     types::{
         ConVar, Cond, Entity, MoveData, Player, TraceFilter, UserCmd, Vec3, datamap::Snapshot,
         entity::handle_index, player::FL_DUCKING, user_cmd::Buttons, vec3::normalize_angle,
@@ -28,6 +28,11 @@ use crate::{
 const MAX_RECORDS: usize = 66;
 const MAX_DELTAS: usize = 5;
 const MAX_ORIGINS: usize = 5;
+/// Record pairs judged together when telling how steadily a target turns
+const CONSISTENCY_CHUNK: usize = 8;
+/// Degrees per tick a stretch of records can turn away from the predicted turn rate and still
+/// count as turning steadily
+const CONSISTENCY_TOLERANCE: f32 = 0.5;
 
 /// Strafe prediction tuning: how many records are averaged and when a turn counts as steady
 struct StrafeTuning {
@@ -514,6 +519,35 @@ fn average_yaw(records: &VecDeque<MoveRecord>, ground: bool, max_speed: f32, dis
     if average.abs() < 0.36 { 0.0 } else { average }
 }
 
+/// Share of the recent stretches of `CONSISTENCY_CHUNK` record pairs that turned at about
+/// `average_yaw` per tick, the rate the sim steers by, with ticks `interval` seconds apart. Pairs
+/// moving in different ways are skipped. 1 without a full stretch to judge.
+fn consistency(records: &VecDeque<MoveRecord>, average_yaw: f32, interval: f32) -> f32 {
+    let pairs: Vec<(f32, i32)> = records
+        .iter()
+        .zip(records.iter().skip(1))
+        .filter(|(r1, r2)| r1.mode == r2.mode)
+        .map(|(r1, r2)| {
+            let yaw = normalize_angle(r1.direction.yaw() - r2.direction.yaw());
+            let ticks = time_to_ticks(r1.sim_time - r2.sim_time, interval).max(1);
+            (yaw, ticks)
+        })
+        .collect();
+    let chunks = pairs.chunks_exact(CONSISTENCY_CHUNK);
+    let total = chunks.len();
+    if total == 0 {
+        return 1.0;
+    }
+    let off = chunks
+        .filter(|chunk| {
+            let yaw: f32 = chunk.iter().map(|(yaw, _)| yaw).sum();
+            let ticks: i32 = chunk.iter().map(|(_, ticks)| ticks).sum();
+            (yaw / ticks as f32 - average_yaw).abs() > CONSISTENCY_TOLERANCE
+        })
+        .count();
+    1.0 - off as f32 / total as f32
+}
+
 /// The game's standing and ducked hull mins and maxs
 const HULLS: [f32; 12] = [
     -24.0, -24.0, 0.0, 24.0, 24.0, 82.0, -24.0, -24.0, 0.0, 24.0, 24.0, 62.0,
@@ -558,6 +592,8 @@ pub struct MoveSim {
     data: MoveData,
     snapshot: Snapshot,
     average_yaw: f32,
+    /// How steadily they've been turning at `average_yaw`, from 0 to 1
+    hit_chance: f32,
     direct_move: bool,
     bunny_hop: bool,
     sim_time: f32,
@@ -565,11 +601,6 @@ pub struct MoveSim {
     predicted_sim_time: f32,
     predicted_origin: Vec3,
     choke: i32,
-    /// Movement records the prediction had to go on
-    records: usize,
-    /// Flat direction pressed towards every tick in place of the inputs they look to be pressing,
-    /// zero for nothing
-    steer: Option<Vec3>,
     /// Origin before each simulated tick
     pub path: Vec<Vec3>,
 }
@@ -597,6 +628,7 @@ impl MoveSim {
             data: MoveData::default(),
             snapshot,
             average_yaw: 0.0,
+            hit_chance: 1.0,
             direct_move: true,
             bunny_hop: false,
             sim_time: 0.0,
@@ -604,8 +636,6 @@ impl MoveSim {
             predicted_sim_time: 0.0,
             predicted_origin: Vec3::default(),
             choke,
-            records: h.records.len(),
-            steer: None,
             path: Vec::new(),
         };
         // Other players' origins are rounded, shrink them so they don't get stuck on walls. Put
@@ -665,6 +695,7 @@ impl MoveSim {
                 sim.average_yaw =
                     average_yaw(&h.records, sim.direct_move, player.max_speed(), distance);
             }
+            sim.hit_chance = consistency(&h.records, sim.average_yaw, tick_interval());
             drop(history);
             // Catch up on the ticks they've moved since the last update we got
             for _ in 0..choke {
@@ -730,13 +761,7 @@ impl MoveSim {
         let p = self.player;
 
         let mut correction = 0.0;
-        if let Some(dir) = self.steer {
-            if !dir.is_zero() {
-                self.data.view_angles.y = dir.yaw();
-            }
-            self.data.forward_move = if dir.is_zero() { 0.0 } else { 450.0 };
-            self.data.side_move = 0.0;
-        } else if self.average_yaw != 0.0 {
+        if self.average_yaw != 0.0 {
             let mut mult = 1.0;
             if !self.direct_move && !p.in_cond(Cond::ShieldCharge) {
                 correction = 90.0 * self.average_yaw.signum();
@@ -777,7 +802,6 @@ impl MoveSim {
         if self.average_yaw != 0.0 {
             self.data.view_angles.y -= correction;
         } else if self.direct_move
-            && self.steer.is_none()
             && !was_direct
             && self.data.forward_move == 0.0
             && self.data.side_move == 0.0
@@ -844,31 +868,15 @@ impl MoveSim {
         self.predicted_origin
     }
 
-    /// From now on press towards flat `direction` every tick, on the ground and in the air, or
-    /// nothing without one, in place of the inputs they look to be pressing
-    pub fn steer(&mut self, direction: Option<Vec3>) {
-        self.average_yaw = 0.0;
-        self.data.view_angles.x = 0.0;
-        self.steer = Some(direction.map_or(Vec3::default(), |d| d.to_2d().normalized()));
-    }
-
-    pub fn average_yaw(&self) -> f32 {
-        self.average_yaw
-    }
-
-    /// How many of the player's updates were recorded moving, what strafe prediction goes on
-    pub fn records(&self) -> usize {
-        self.records
+    /// Share of their recent movement that turned the way the sim has them turning, how likely
+    /// they are to really go where it predicts
+    pub fn hit_chance(&self) -> f32 {
+        self.hit_chance
     }
 
     /// Ticks run to catch up to now when the sim started
     pub fn choke(&self) -> i32 {
         self.choke
-    }
-
-    /// Average time between the player's updates
-    pub fn predicted_delta(&self) -> f32 {
-        self.predicted_delta
     }
 
     pub fn on_ground(&self) -> bool {
@@ -882,5 +890,82 @@ impl Drop for MoveSim {
             set_hulls(0.0);
         }
         self.snapshot.restore();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INTERVAL: f32 = 0.015;
+
+    /// Records newest first, `ticks` apart, each facing its yaw and moving its way
+    fn records(moves: &[(f32, Mode)], ticks: f32) -> VecDeque<MoveRecord> {
+        moves
+            .iter()
+            .enumerate()
+            .map(|(i, &(yaw, mode))| {
+                let (sin, cos) = yaw.to_radians().sin_cos();
+                MoveRecord {
+                    direction: Vec3::new(cos * 450.0, sin * 450.0, 0.0),
+                    sim_time: -(i as f32) * ticks * INTERVAL,
+                    mode,
+                    velocity: Vec3::default(),
+                    origin: Vec3::default(),
+                }
+            })
+            .collect()
+    }
+
+    /// Records on the ground one tick apart, newest first
+    fn ground(yaws: impl IntoIterator<Item = f32>) -> VecDeque<MoveRecord> {
+        let moves: Vec<_> = yaws.into_iter().map(|y| (y, Mode::Ground)).collect();
+        records(&moves, 1.0)
+    }
+
+    #[test]
+    fn no_full_chunk_is_certain() {
+        let turning = ground((0..CONSISTENCY_CHUNK).map(|i| i as f32 * 30.0));
+        assert_eq!(consistency(&turning, 0.0, INTERVAL), 1.0);
+        assert_eq!(consistency(&VecDeque::new(), 0.0, INTERVAL), 1.0);
+    }
+
+    #[test]
+    fn steady_turn_is_certain() {
+        let turning = ground((0..=CONSISTENCY_CHUNK * 4).map(|i| i as f32 * -2.0));
+        assert_eq!(consistency(&turning, 2.0, INTERVAL), 1.0);
+        // Turning without the sim turning them is off every chunk
+        assert_eq!(consistency(&turning, 0.0, INTERVAL), 0.0);
+    }
+
+    #[test]
+    fn off_chunks_count_against() {
+        // The newest chunk going straight, the one before strafing
+        let strafing = (0..CONSISTENCY_CHUNK).map(|i| if i % 2 == 0 { 0.0 } else { 90.0 });
+        let records = ground([0.0; CONSISTENCY_CHUNK + 1].into_iter().chain(strafing));
+        assert_eq!(consistency(&records, 0.0, INTERVAL), 0.5);
+    }
+
+    #[test]
+    fn rate_is_per_tick() {
+        // 4 degrees between records two ticks apart is 2 a tick
+        let moves: Vec<_> = (0..=CONSISTENCY_CHUNK)
+            .map(|i| (i as f32 * -4.0, Mode::Ground))
+            .collect();
+        let records = records(&moves, 2.0);
+        assert_eq!(consistency(&records, 2.0, INTERVAL), 1.0);
+        assert_eq!(consistency(&records, 4.0, INTERVAL), 0.0);
+    }
+
+    #[test]
+    fn mode_changes_and_partial_chunks_are_left_out() {
+        // Half a chunk on the ground, a jump that turns sharply, half a chunk straight in the air,
+        // then less than a chunk turning hard
+        let half = CONSISTENCY_CHUNK / 2;
+        let moves: Vec<_> = std::iter::repeat_n((0.0, Mode::Ground), half + 1)
+            .chain(std::iter::repeat_n((90.0, Mode::Air), half + 1))
+            .chain((1..half).map(|i| (90.0 + i as f32 * 40.0, Mode::Air)))
+            .collect();
+        assert_eq!(consistency(&records(&moves, 1.0), 0.0, INTERVAL), 1.0);
     }
 }

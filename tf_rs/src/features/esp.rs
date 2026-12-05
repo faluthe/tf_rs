@@ -465,11 +465,6 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
         draw(&paths.player, &aim.target_path_color);
         draw(&paths.projectile, &aim.shot_path_color);
         land(&paths.projectile, &aim.shot_path_color);
-        if let Some(first) = paths.reach.first() {
-            let mut outline = paths.reach.clone();
-            outline.push(*first);
-            draw(&outline, &aim.target_path_color);
-        }
         if let Some((center, radius)) = paths.blast {
             let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
                 .map(|i| {
@@ -580,14 +575,16 @@ pub fn draw_fov(surface: &Surface, config: &Config) {
         return;
     }
 
-    let fov = config.aimbot.fov as f32;
+    let aim = &config.aimbot;
     let (width, height) = Interfaces::engine_client().get_screen_size();
-
-    let radius = (f32::tan((fov / 2.0).to_radians()) / f32::tan(45.0f32.to_radians()))
-        * (width as f32 / 2.0);
-
     surface.draw_set_color(255, 255, 255, 255);
-    surface.draw_circle(width / 2, height / 2, radius as i32, 255);
+    // Scaled with range, the far one inside the close one
+    let far = aim.range_scale.then_some(aim.far_fov.min(aim.fov));
+    for fov in std::iter::once(aim.fov).chain(far) {
+        let radius = (f32::tan((fov as f32 / 2.0).to_radians()) / f32::tan(45.0f32.to_radians()))
+            * (width as f32 / 2.0);
+        surface.draw_circle(width / 2, height / 2, radius as i32, 255);
+    }
 }
 
 fn building_color(

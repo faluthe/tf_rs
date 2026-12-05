@@ -34,8 +34,6 @@ pub struct Target {
 pub struct PredictionPaths {
     pub player: Vec<Vec3>,
     pub projectile: Vec<Vec3>,
-    /// Outline of where the target could get to by the time it lands
-    pub reach: Vec<Vec3>,
     /// Where an explosive blasts from and how far out it still counts as a hit
     pub blast: Option<(Vec3, f32)>,
     /// Realtime to stop drawing at
