@@ -2,7 +2,7 @@ use std::ffi::c_void;
 
 use crate::{
     config::Config,
-    features::{backtrack, chams, glow, movesim, pickups, projectile},
+    features::{backtrack, chams, glow, movesim, pickups, projectile, shot_feed},
     hooks::Hooks,
     interfaces::Interfaces,
 };
@@ -37,6 +37,8 @@ pub extern "C" fn hk_frame_stage_notify(this: *mut c_void, stage: i32) {
                 let aim = &Config::read().aimbot;
                 aim.master && (aim.melee || aim.projectile)
             };
+            // Nothing to do without shots in the air
+            shot_feed::observe();
             if simulating {
                 movesim::update();
                 projectile::observe_targets();

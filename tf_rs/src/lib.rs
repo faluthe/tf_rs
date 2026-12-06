@@ -51,6 +51,7 @@ static INIT: extern "C" fn() = {
             Ok(()) => log::info!("Hooks installed"),
             Err(e) => log::error!("Hook init failed: {e:#}"),
         }
+        features::shot_feed::listen();
     }
     init
 };
@@ -73,6 +74,7 @@ fn restore_hooks() {
         return;
     }
     log::info!("Restoring hooks");
+    features::shot_feed::stop_listening();
     Hooks::restore();
 }
 

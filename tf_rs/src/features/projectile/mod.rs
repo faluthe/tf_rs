@@ -18,6 +18,7 @@ use crate::{
     features::{
         aimbot::{self, Pick, Selected},
         movesim::{MoveSim, Strafe},
+        shot_feed,
     },
     globals::{Globals, PredictionPaths, Target},
     helpers,
@@ -60,6 +61,8 @@ struct Found {
     paths: PredictionPaths,
     /// Server time the shot lands at, on the target's clock
     land_time: f32,
+    /// What a shot at a player was worked out from, to follow it once fired
+    shot: Option<shot_feed::Prediction>,
 }
 
 /// A shot that lands where it was aimed
@@ -262,6 +265,9 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     let fires = fires && weapon.clip() != 0;
     if fires && info.splash && !info.charge {
         tracking::record(found.index, found.land_time, found.time, found.knockback);
+    }
+    if fires && let Some(prediction) = &found.shot {
+        shot_feed::shot(localplayer, prediction, &found.paths.projectile);
     }
 
     if aim.draw_prediction && aim.draw_aim_point {
@@ -600,6 +606,14 @@ impl Search<'_> {
                 until: 0.0,
             },
             land_time: land,
+            shot: Some(shot_feed::Prediction {
+                target: target.index(),
+                land_time: land,
+                ticks,
+                origin,
+                splash: hit.surface,
+                chance,
+            }),
         })
     }
 
@@ -702,6 +716,7 @@ impl Search<'_> {
                 until: 0.0,
             },
             land_time,
+            shot: None,
         })
     }
 

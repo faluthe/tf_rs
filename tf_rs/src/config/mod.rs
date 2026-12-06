@@ -48,6 +48,25 @@ struct_with_serialize! {
         pub remove_scope: bool,
         pub colors: ColorsConfig,
         pub menu: MenuConfig,
+        pub layout: LayoutConfig,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Clone)]
+    pub struct LayoutConfig {
+        /// Top left of the newest notification once it has slid in, in pixels
+        pub notifications_x: i32,
+        pub notifications_y: i32,
+    }
+}
+
+impl Default for LayoutConfig {
+    fn default() -> Self {
+        LayoutConfig {
+            notifications_x: 60,
+            notifications_y: 300,
+        }
     }
 }
 
@@ -615,6 +634,8 @@ struct_with_serialize! {
         /// Draw where the shot the aimbot would take lands, before it's fired
         pub draw_aim_point: bool,
         pub aim_point_color: Color,
+        /// A notification and log line for each projectile shot, hit or miss
+        pub shot_notifications: bool,
     }
 }
 
@@ -669,6 +690,7 @@ impl Default for AimbotConfig {
             view_path_color: Color::hex(0x00c8ff),
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
+            shot_notifications: false,
         }
     }
 }
