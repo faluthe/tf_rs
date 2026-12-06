@@ -2,18 +2,48 @@
 
 use std::sync::{Arc, Mutex};
 
-use super::weapon::ProjectileInfo;
+use super::{physics, weapon::ProjectileInfo};
 use crate::{interfaces::Interfaces, types::Vec3};
 
 /// Physics steps a physics projectile has already taken on the tick it's fired
 pub(super) const PHYSICS_HEAD_START: usize = 1;
 
-/// One tick of a physics projectile's flight: gravity and drag change its velocity, then it moves
+/// One tick of a physics projectile's flight: gravity and drag change its velocity, then it moves.
+/// The simpler model, for when the game's physics can't be used or the projectile's shape isn't
+/// known.
 pub(super) fn physics_step(pos: &mut Vec3, vel: &mut Vec3, dt: f32, info: &ProjectileInfo) {
     vel.z -= info.gravity * dt;
     let slow = (info.drag * vel.length() * dt).min(1.0);
     *vel = *vel * (1.0 - slow);
     *pos += *vel * dt;
+}
+
+/// Where a physics projectile launched from `pos` at `vel`, facing `angles`, is after its head
+/// start and then after each of `ticks` more
+pub(super) fn flight(
+    info: &ProjectileInfo,
+    (pos, vel): (Vec3, Vec3),
+    angles: &Vec3,
+    ticks: usize,
+) -> Vec<Vec3> {
+    if let Some(body) = &info.body
+        && let Some(path) =
+            physics::flight(body, info, (pos, vel), angles, PHYSICS_HEAD_START, ticks)
+    {
+        return path;
+    }
+    let tick = Interfaces::global_vars().interval_per_tick;
+    let (mut pos, mut vel) = (pos, vel);
+    for _ in 0..PHYSICS_HEAD_START {
+        physics_step(&mut pos, &mut vel, tick, info);
+    }
+    let mut out = Vec::with_capacity(ticks + 1);
+    out.push(pos);
+    for _ in 0..ticks {
+        physics_step(&mut pos, &mut vel, tick, info);
+        out.push(pos);
+    }
+    out
 }
 
 /// Distance and height every tick of a physics projectile launched at each whole degree of pitch.
@@ -25,7 +55,9 @@ pub(super) struct ArcTable {
 }
 
 impl ArcTable {
-    fn new(info: &ProjectileInfo, speed: f32, max_time: f32) -> Self {
+    /// Arcs launched at `speed`, each `max_time` long. `view_pitch` is the pitch a launch heads
+    /// at from a level view, pipes leave angled up from it and tumble from the view's facing.
+    fn new(info: &ProjectileInfo, speed: f32, view_pitch: f32, max_time: f32) -> Self {
         let tick = Interfaces::global_vars().interval_per_tick;
         let ticks = (max_time / tick).ceil() as usize;
         let pitches: Vec<f32> = (-89..=89).map(|p| p as f32).collect();
@@ -33,36 +65,60 @@ impl ArcTable {
             .iter()
             .map(|pitch| {
                 let (sin, cos) = pitch.to_radians().sin_cos();
-                let mut pos = Vec3::default();
-                let mut vel = Vec3::new(cos * speed, 0.0, sin * speed);
-                let mut arc = Vec::with_capacity(ticks + 1);
-                for _ in 0..PHYSICS_HEAD_START {
-                    physics_step(&mut pos, &mut vel, tick, info);
-                }
-                arc.push((pos.x, pos.z));
-                for _ in 0..ticks {
-                    physics_step(&mut pos, &mut vel, tick, info);
-                    arc.push((pos.x, pos.z));
-                }
-                arc
+                let vel = Vec3::new(cos * speed, 0.0, sin * speed);
+                let facing = Vec3::new(-pitch - view_pitch, 0.0, 0.0);
+                flight(info, (Vec3::default(), vel), &facing, ticks)
+                    .iter()
+                    .map(|p| (p.x, p.z))
+                    .collect()
             })
             .collect();
         ArcTable { pitches, arcs }
     }
 
-    /// The last table built if nothing changed, building one every command is too slow
-    pub(super) fn cached(info: &ProjectileInfo, speed: f32, max_time: f32) -> Arc<Self> {
-        static LAST: Mutex<Option<([u32; 4], Arc<ArcTable>)>> = Mutex::new(None);
+    /// A table built before if nothing changed since, building one every command is too slow.
+    /// Several are kept, a charging launcher's speed goes up and back down between shots.
+    pub(super) fn cached(
+        info: &ProjectileInfo,
+        speed: f32,
+        view_pitch: f32,
+        max_time: f32,
+    ) -> Arc<Self> {
+        const KEPT: usize = 8;
+        type Key = [u32; 12];
+        static TABLES: Mutex<Vec<(Key, Arc<ArcTable>)>> = Mutex::new(Vec::new());
         let tick = Interfaces::global_vars().interval_per_tick;
-        let key = [speed, info.drag, info.gravity, (max_time / tick).ceil()].map(f32::to_bits);
-        let mut last = LAST.lock().unwrap();
-        if let Some((k, table)) = last.as_ref()
-            && *k == key
-        {
-            return table.clone();
+        let body = info.body.map_or([0.0; 6], |b| {
+            [b.drag.x, b.drag.y, b.drag.z, b.spin.x, b.spin.y, b.spin.z]
+        });
+        let key: Key = [
+            speed,
+            info.drag,
+            info.gravity,
+            (max_time / tick).ceil(),
+            view_pitch,
+            info.body.is_some() as u8 as f32,
+            body[0],
+            body[1],
+            body[2],
+            body[3],
+            body[4],
+            body[5],
+        ]
+        .map(f32::to_bits);
+        let mut tables = TABLES.lock().unwrap();
+        if let Some(i) = tables.iter().position(|(k, _)| *k == key) {
+            // Newest at the back
+            let entry = tables.remove(i);
+            let table = entry.1.clone();
+            tables.push(entry);
+            return table;
         }
-        let table = Arc::new(ArcTable::new(info, speed, max_time));
-        *last = Some((key, table.clone()));
+        let table = Arc::new(ArcTable::new(info, speed, view_pitch, max_time));
+        if tables.len() == KEPT {
+            tables.remove(0);
+        }
+        tables.push((key, table.clone()));
         table
     }
 

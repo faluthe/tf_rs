@@ -6,6 +6,7 @@
 
 mod arcs;
 mod calibrate;
+mod physics;
 mod points;
 mod solver;
 mod tracking;

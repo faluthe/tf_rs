@@ -4,7 +4,7 @@ use std::{cell::Cell, sync::Arc};
 
 use super::{
     Reject,
-    arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
+    arcs::{ArcTable, flight},
     weapon::{Clip, ProjectileInfo, crosshair_distance, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
@@ -84,7 +84,9 @@ impl Solver<'_> {
         };
         // Splash can land the blast radius short of a target, so flights that much longer count
         let max_time = (max_time + info.splash_radius / speed).min(info.lifetime);
-        let arcs = (info.drag > 0.0).then(|| ArcTable::cached(&info, speed, max_time));
+        // The view is above where pipes head by as much as the launch angles them up
+        let view_pitch = v.to_angles().x;
+        let arcs = (info.drag > 0.0).then(|| ArcTable::cached(&info, speed, view_pitch, max_time));
         Solver {
             localplayer,
             eye,
@@ -305,17 +307,14 @@ impl Solver<'_> {
         let tick = Interfaces::global_vars().interval_per_tick;
         let mut out = Vec::new();
         if self.info.drag > 0.0 {
-            let (mut pos, mut vel) = (pos, v);
-            for _ in 0..PHYSICS_HEAD_START {
-                physics_step(&mut pos, &mut vel, tick, &self.info);
-            }
-            out.push(pos);
-            let mut t = 0.0;
-            while t < time {
-                let dt = tick.min(time - t);
-                physics_step(&mut pos, &mut vel, dt, &self.info);
-                out.push(pos);
-                t += dt;
+            // Whole ticks, the last point between the two either side of `time`
+            let ticks = (time / tick).ceil().max(0.0) as usize;
+            let facing = v.to_angles() - self.ang_fix;
+            let mut out = flight(&self.info, (pos, v), &facing, ticks);
+            let over = ticks as f32 * tick - time;
+            if ticks > 0 && over > 0.0 {
+                let (a, b) = (out[ticks - 1], out[ticks]);
+                out[ticks] = b + (a - b) * (over / tick);
             }
             return out;
         }
