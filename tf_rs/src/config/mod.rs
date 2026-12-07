@@ -633,6 +633,8 @@ struct_with_serialize! {
         /// Draw where a shot along the view would go, every frame
         pub draw_view_path: bool,
         pub view_path_color: Color,
+        /// How where the view path ends is marked, a cube or a square lying on the surface
+        pub view_path_marker: usize,
         /// Draw where the shot the aimbot would take lands, before it's fired
         pub draw_aim_point: bool,
         pub aim_point_color: Color,
@@ -693,6 +695,7 @@ impl Default for AimbotConfig {
             target_path_color: Color::hex(0xffffff),
             draw_view_path: false,
             view_path_color: Color::hex(0x00c8ff),
+            view_path_marker: 0,
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
             aim_point_marker: 0,

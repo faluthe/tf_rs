@@ -476,8 +476,9 @@ impl Solver<'_> {
         (Vec3::new(-h, -h, -h), Vec3::new(h, h, h))
     }
 
-    /// Cut `path` where the projectile runs into something
-    pub(super) fn cut(&self, path: &mut Vec<Vec3>) {
+    /// Cut `path` where the projectile runs into something, giving the point on the surface it
+    /// touches and the surface's normal
+    pub(super) fn cut(&self, path: &mut Vec<Vec3>) -> Option<super::SurfaceHit> {
         let (mins, maxs) = self.hull();
         let filter = TraceFilter::simple(self.localplayer, self.info.group, None);
         for (a, b) in self.segments(path.len()) {
@@ -494,9 +495,20 @@ impl Solver<'_> {
                 let hit = a as f32 + trace.fraction * (b - a) as f32;
                 path.truncate(hit as usize + 1);
                 path.push(trace.end_pos);
-                return;
+                let normal = trace.plane_normal();
+                if normal.is_zero() {
+                    return None;
+                }
+                // The trace stops the hull's center short of the surface by its reach along the normal
+                let h = self.info.hull;
+                let reach = h * (normal.x.abs() + normal.y.abs() + normal.z.abs());
+                return Some(super::SurfaceHit {
+                    point: trace.end_pos - normal * reach,
+                    normal,
+                });
             }
         }
+        None
     }
 
     /// Whether the projectile reaches `point` without running into anything first

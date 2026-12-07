@@ -344,9 +344,17 @@ fn preview(paths: &PredictionPaths) {
     }
 }
 
-/// Where a projectile fired from the held weapon along the view would go, until it hits something.
+/// The point on a surface a projectile runs into, and the surface's normal
+#[derive(Clone, Copy)]
+pub struct SurfaceHit {
+    pub point: Vec3,
+    pub normal: Vec3,
+}
+
+/// Where a projectile fired from the held weapon along the view would go, until it hits something,
+/// and the point on the surface it hits with the surface's normal.
 /// Taken from the frame's camera rather than the last command, so it follows the view smoothly.
-pub fn view_path(localplayer: &Player) -> Option<Vec<Vec3>> {
+pub fn view_path(localplayer: &Player) -> Option<(Vec<Vec3>, Option<SurfaceHit>)> {
     let weapon = localplayer.active_weapon()?;
     if !is_projectile_weapon(&weapon) {
         return None;
@@ -362,8 +370,8 @@ pub fn view_path(localplayer: &Player) -> Option<Vec<Vec3>> {
     };
     let solver = Solver::for_path(localplayer, eye, info);
     let mut path = solver.path(&angles, info.lifetime.min(VIEW_PATH_TIME))?;
-    solver.cut(&mut path);
-    Some(path)
+    let hit = solver.cut(&mut path);
+    Some((path, hit))
 }
 
 /// The shot to take at the selected target, and whether it was passed over to wait for one of

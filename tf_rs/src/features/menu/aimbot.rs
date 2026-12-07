@@ -178,6 +178,11 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
             field(nk, "Shot marker", |nk| {
                 nk.single_select_combo(&["Cube", "Player box"], &mut aim.shot_marker);
             });
+            if aim.draw_view_path {
+                field(nk, "View path marker", |nk| {
+                    nk.single_select_combo(&["Cube", "Flat"], &mut aim.view_path_marker);
+                });
+            }
             if aim.draw_aim_point {
                 field(nk, "Aim point marker", |nk| {
                     nk.single_select_combo(&["Cube", "Crosshair"], &mut aim.aim_point_marker);
