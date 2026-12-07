@@ -29,6 +29,8 @@ pub struct Interfaces {
     pub mdl_cache: MdlCache,
     pub studio_render: StudioRender,
     pub game_events: GameEvents,
+    pub physics: Physics,
+    pub physics_collision: PhysicsCollision,
 }
 
 unsafe impl Send for Interfaces {}
@@ -58,6 +60,8 @@ impl Default for Interfaces {
             mdl_cache: MdlCache::default(),
             studio_render: StudioRender::default(),
             game_events: GameEvents::default(),
+            physics: Physics::default(),
+            physics_collision: PhysicsCollision::default(),
         }
     }
 }
@@ -103,6 +107,13 @@ impl Interfaces {
         // Only the shot feedback needs it, carry on without
         w.game_events = optional("engine.so", "GAMEEVENTSMANAGER002")
             .map(GameEvents::new)
+            .unwrap_or_default();
+        // Only physics projectiles need these, carry on with the simpler flight model without
+        w.physics = optional("vphysics.so", "VPhysics031")
+            .map(Physics::new)
+            .unwrap_or_default();
+        w.physics_collision = optional("vphysics.so", "VPhysicsCollision007")
+            .map(PhysicsCollision::new)
             .unwrap_or_default();
         w.cvar = Cvar::new(vstdlib_factory.get("VEngineCvar004")?);
         w.game_movement = GameMovement::new(client_factory.get("GameMovement001")?);
@@ -244,6 +255,14 @@ impl Interfaces {
 
     pub fn game_events() -> GameEvents {
         I.read().unwrap().game_events.clone()
+    }
+
+    pub fn physics() -> Physics {
+        I.read().unwrap().physics.clone()
+    }
+
+    pub fn physics_collision() -> PhysicsCollision {
+        I.read().unwrap().physics_collision.clone()
     }
 
     /// For the few values that are set around calls into the game, like frametime

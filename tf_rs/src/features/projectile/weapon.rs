@@ -1,5 +1,6 @@
 //! How each weapon's projectile leaves it
 
+use super::physics::Body;
 use crate::{
     features::movesim,
     interfaces::{Interfaces, mask},
@@ -33,6 +34,8 @@ pub(super) struct ProjectileInfo {
     pub(super) gravity: f32,
     /// Fraction of speed lost per second per unit of speed, fitted to logged flights
     pub(super) drag: f32,
+    /// Shape the game's physics flies it with, when that's known
+    pub(super) body: Option<Body>,
     /// Half size of the projectile's box
     pub(super) hull: f32,
     /// Collision group
@@ -81,6 +84,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
         up_speed: 0.0,
         gravity: 0.0,
         drag: 0.0,
+        body: None,
         hull: 0.0,
         // CTFBaseRocket, passes through teammates for its first quarter second
         group: group::ROCKETS,
@@ -126,13 +130,13 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
             );
             info.up_speed = 200.0;
             info.gravity = 800.0;
-            info.drag = if matches!(class, WeaponClass::Cannon) {
-                0.385 / 1454.0
+            (info.drag, info.body) = if matches!(class, WeaponClass::Cannon) {
+                (0.385 / 1454.0, Some(Body::CANNONBALL))
             } else if attrib(0.0, c"grenade_no_spin") != 0.0 {
-                // Loch-n-Load, doesn't spin
-                0.175 / 1504.0
+                // Loch-n-Load, doesn't spin and its shape isn't known
+                (0.175 / 1504.0, None)
             } else {
-                0.12 / 1217.0
+                (0.12 / 1217.0, Some(Body::GRENADE))
             };
             info.hull = 6.0;
             info.group = group::GRENADES;
@@ -150,6 +154,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
             info.up_speed = 200.0;
             info.gravity = 800.0;
             info.drag = 0.085 / 922.0;
+            info.body = Some(Body::STICKYBOMB);
             info.hull = 6.0;
             info.group = group::GRENADES;
             info.hits_players = false;

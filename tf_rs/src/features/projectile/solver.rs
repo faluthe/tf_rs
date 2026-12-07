@@ -1,10 +1,10 @@
 //! Aim angles that land a projectile on a point, and whether its flight gets there
 
-use std::{cell::Cell, sync::Arc};
+use std::cell::Cell;
 
 use super::{
     Reject,
-    arcs::{ArcTable, PHYSICS_HEAD_START, physics_step},
+    arcs::{Arcs, flight},
     weapon::{Clip, ProjectileInfo, crosshair_distance, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
@@ -29,7 +29,7 @@ pub(super) struct Solver<'a> {
     /// Seconds the projectile takes to get from the eye to where it starts
     pub(super) offset_time: f32,
     /// For projectiles with drag
-    arcs: Option<Arc<ArcTable>>,
+    arcs: Option<Arcs>,
     /// A wall is close enough to the eye to pull launch points back
     near_wall: bool,
     /// How far the crosshair met something the last time it was traced. Aim angles close together
@@ -82,9 +82,7 @@ impl Solver<'_> {
             );
             trace.start_solid || trace.did_hit()
         };
-        // Splash can land the blast radius short of a target, so flights that much longer count
-        let max_time = (max_time + info.splash_radius / speed).min(info.lifetime);
-        let arcs = (info.drag > 0.0).then(|| ArcTable::cached(&info, speed, max_time));
+        let arcs = (info.drag > 0.0).then(|| Arcs::new(&info, max_time));
         Solver {
             localplayer,
             eye,
@@ -105,7 +103,7 @@ impl Solver<'_> {
         info: ProjectileInfo,
     ) -> Solver<'a> {
         let mut info = info;
-        // Arc tables only matter for solving, and charged speeds would rebuild them every frame
+        // Arc tables only matter for solving
         let drag = std::mem::replace(&mut info.drag, 0.0);
         let mut solver = Solver::new(localplayer, eye, info, 0.0);
         solver.info.drag = drag;
@@ -305,17 +303,14 @@ impl Solver<'_> {
         let tick = Interfaces::global_vars().interval_per_tick;
         let mut out = Vec::new();
         if self.info.drag > 0.0 {
-            let (mut pos, mut vel) = (pos, v);
-            for _ in 0..PHYSICS_HEAD_START {
-                physics_step(&mut pos, &mut vel, tick, &self.info);
-            }
-            out.push(pos);
-            let mut t = 0.0;
-            while t < time {
-                let dt = tick.min(time - t);
-                physics_step(&mut pos, &mut vel, dt, &self.info);
-                out.push(pos);
-                t += dt;
+            // Whole ticks, the last point between the two either side of `time`
+            let ticks = (time / tick).ceil().max(0.0) as usize;
+            let facing = v.to_angles() - self.ang_fix;
+            let mut out = flight(&self.info, (pos, v), &facing, ticks);
+            let over = ticks as f32 * tick - time;
+            if ticks > 0 && over > 0.0 {
+                let (a, b) = (out[ticks - 1], out[ticks]);
+                out[ticks] = b + (a - b) * (over / tick);
             }
             return out;
         }
