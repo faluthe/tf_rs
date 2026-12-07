@@ -175,6 +175,9 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                     Some(&mut aim.aim_point_color),
                 ),
             ]);
+            field(nk, "Shot marker", |nk| {
+                nk.single_select_combo(&["Cube", "Player box"], &mut aim.shot_marker);
+            });
         }
         nk.row_dynamic(ROW, 1)
             .checkbox("Shot notifications", &mut aim.shot_notifications);

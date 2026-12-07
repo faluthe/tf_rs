@@ -626,6 +626,8 @@ struct_with_serialize! {
         pub draw_prediction: bool,
         /// Fired shots and where they land
         pub shot_path_color: Color,
+        /// How where a fired shot lands is marked, a cube or a player sized box
+        pub shot_marker: usize,
         /// Where the target of a fired shot was predicted to go
         pub target_path_color: Color,
         /// Draw where a shot along the view would go, every frame
@@ -685,6 +687,7 @@ impl Default for AimbotConfig {
             auto_detonate: false,
             draw_prediction: false,
             shot_path_color: Color::hex(0xffd000),
+            shot_marker: 0,
             target_path_color: Color::hex(0xffffff),
             draw_view_path: false,
             view_path_color: Color::hex(0x00c8ff),

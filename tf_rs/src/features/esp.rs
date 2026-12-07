@@ -464,7 +464,12 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
     if let Some(paths) = fired {
         draw(&paths.player, &aim.target_path_color);
         draw(&paths.projectile, &aim.shot_path_color);
-        land(&paths.projectile, &aim.shot_path_color);
+        match (aim.shot_marker, paths.projectile.last()) {
+            (SHOT_PLAYER_BOX, Some(end)) => {
+                draw_box_outline(surface, end, &PLAYER_HALF, &aim.shot_path_color)
+            }
+            _ => land(&paths.projectile, &aim.shot_path_color),
+        }
         if let Some((center, radius)) = paths.blast {
             let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
                 .map(|i| {
@@ -492,6 +497,36 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
 const LANDING_SIZE: f32 = 3.0;
 /// Lines around the circle a blast still counts as a hit within
 const BLAST_SEGMENTS: usize = 32;
+/// `shot_marker` for a player sized box rather than a cube
+const SHOT_PLAYER_BOX: usize = 1;
+/// Half the size of a standing player's box on each axis
+const PLAYER_HALF: Vec3 = Vec3 {
+    x: 24.0,
+    y: 24.0,
+    z: 41.0,
+};
+
+/// The edges of a box `half` out from `center` on each axis
+fn draw_box_outline(surface: &Surface, center: &Vec3, half: &Vec3, color: &Color) {
+    let corner = |i: usize| {
+        let side = |bit: usize, h: f32| if i & bit != 0 { h } else { -h };
+        helpers::view::world_to_screen(
+            &(*center + Vec3::new(side(1, half.x), side(2, half.y), side(4, half.z))),
+        )
+    };
+    let corners: Vec<_> = (0..8).map(corner).collect();
+    surface.draw_set_color_c(color);
+    // Each edge joins two corners one bit apart
+    for i in 0..8 {
+        for bit in [1, 2, 4] {
+            if i & bit == 0
+                && let (Some(a), Some(b)) = (corners[i], corners[i | bit])
+            {
+                surface.draw_line(a.x as i32, a.y as i32, b.x as i32, b.y as i32);
+            }
+        }
+    }
+}
 
 /// A solid cube `half` units out from `center` on each side, its faces shaded so it reads as 3D
 fn draw_cube(surface: &Surface, center: &Vec3, half: f32, color: &Color) {
