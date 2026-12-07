@@ -2,7 +2,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use super::{physics, weapon::ProjectileInfo};
+use super::{
+    physics,
+    weapon::{ProjectileInfo, launch_velocity},
+};
 use crate::{interfaces::Interfaces, types::Vec3};
 
 /// Physics steps a physics projectile has already taken on the tick it's fired
@@ -46,6 +49,53 @@ pub(super) fn flight(
     out
 }
 
+/// Launch speeds a charging launcher's tables are built at. Its speed changes every tick, so
+/// tables for exactly that speed would be rebuilt every few commands.
+const SPEED_STEP: f32 = 50.0;
+
+/// The arc tables a launch is solved against
+pub(super) struct Arcs {
+    low: Arc<ArcTable>,
+    /// A charging launcher's table at the next speed up, and how far between the two it is
+    high: Option<(Arc<ArcTable>, f32)>,
+}
+
+impl Arcs {
+    /// Tables for flights up to `max_time` long
+    pub(super) fn new(info: &ProjectileInfo, max_time: f32) -> Self {
+        let table = |speed: f32| {
+            let mut info = *info;
+            info.speed = speed;
+            ArcTable::for_launch(&info, max_time)
+        };
+        if !info.charge {
+            return Arcs {
+                low: table(info.speed),
+                high: None,
+            };
+        }
+        let low = (info.speed / SPEED_STEP).floor() * SPEED_STEP;
+        let between = (info.speed - low) / SPEED_STEP;
+        Arcs {
+            low: table(low),
+            high: (between > 1e-3).then(|| (table(low + SPEED_STEP), between)),
+        }
+    }
+
+    /// The low arc's pitch (radians, up positive) and flight time to `distance` out and `height` up
+    pub(super) fn solve(&self, distance: f32, height: f32) -> Option<(f32, f32)> {
+        let (pitch, time) = self.low.solve(distance, height)?;
+        let Some((high, between)) = &self.high else {
+            return Some((pitch, time));
+        };
+        let (high_pitch, high_time) = high.solve(distance, height)?;
+        Some((
+            pitch + (high_pitch - pitch) * between,
+            time + (high_time - time) * between,
+        ))
+    }
+}
+
 /// Distance and height every tick of a physics projectile launched at each whole degree of pitch.
 /// Drag leaves no closed form for the arc, so it's solved against this.
 pub(super) struct ArcTable {
@@ -84,15 +134,25 @@ impl ArcTable {
         ArcTable { pitches, arcs }
     }
 
+    /// The table for `info`'s launch, with flights up to `max_time` long
+    fn for_launch(info: &ProjectileInfo, max_time: f32) -> Arc<Self> {
+        let v = launch_velocity(&Vec3::default(), info);
+        let speed = v.length();
+        // Splash can land the blast radius short of a target, so flights that much longer count
+        let max_time = (max_time + info.splash_radius / speed).min(info.lifetime);
+        // The view is above where pipes head by as much as the launch angles them up
+        Self::cached(info, speed, v.to_angles().x, max_time)
+    }
+
     /// A table built before if nothing changed since, building one every command is too slow.
-    /// Several are kept, a charging launcher's speed goes up and back down between shots.
-    pub(super) fn cached(
+    /// Enough are kept for every speed a charging launcher's grid goes through.
+    fn cached(
         info: &ProjectileInfo,
         speed: f32,
         view_pitch: f32,
         max_time: f32,
     ) -> Arc<Self> {
-        const KEPT: usize = 8;
+        const KEPT: usize = 40;
         type Key = [u32; 12];
         static TABLES: Mutex<Vec<(Key, Arc<ArcTable>)>> = Mutex::new(Vec::new());
         let tick = Interfaces::global_vars().interval_per_tick;
@@ -149,7 +209,7 @@ impl ArcTable {
     }
 
     /// The low arc's pitch (radians, up positive) and flight time to `distance` out and `height` up
-    pub(super) fn solve(&self, distance: f32, height: f32) -> Option<(f32, f32)> {
+    fn solve(&self, distance: f32, height: f32) -> Option<(f32, f32)> {
         let tick = Interfaces::global_vars().interval_per_tick;
         // Height at a distance rises with pitch up to the furthest arc, so the first pitch high
         // enough is the low arc

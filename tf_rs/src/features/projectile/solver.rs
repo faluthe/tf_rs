@@ -1,10 +1,10 @@
 //! Aim angles that land a projectile on a point, and whether its flight gets there
 
-use std::{cell::Cell, sync::Arc};
+use std::cell::Cell;
 
 use super::{
     Reject,
-    arcs::{ArcTable, flight},
+    arcs::{Arcs, flight},
     weapon::{Clip, ProjectileInfo, crosshair_distance, fire_heading, fire_pos, launch_velocity},
 };
 use crate::{
@@ -29,7 +29,7 @@ pub(super) struct Solver<'a> {
     /// Seconds the projectile takes to get from the eye to where it starts
     pub(super) offset_time: f32,
     /// For projectiles with drag
-    arcs: Option<Arc<ArcTable>>,
+    arcs: Option<Arcs>,
     /// A wall is close enough to the eye to pull launch points back
     near_wall: bool,
     /// How far the crosshair met something the last time it was traced. Aim angles close together
@@ -82,11 +82,7 @@ impl Solver<'_> {
             );
             trace.start_solid || trace.did_hit()
         };
-        // Splash can land the blast radius short of a target, so flights that much longer count
-        let max_time = (max_time + info.splash_radius / speed).min(info.lifetime);
-        // The view is above where pipes head by as much as the launch angles them up
-        let view_pitch = v.to_angles().x;
-        let arcs = (info.drag > 0.0).then(|| ArcTable::cached(&info, speed, view_pitch, max_time));
+        let arcs = (info.drag > 0.0).then(|| Arcs::new(&info, max_time));
         Solver {
             localplayer,
             eye,
@@ -107,7 +103,7 @@ impl Solver<'_> {
         info: ProjectileInfo,
     ) -> Solver<'a> {
         let mut info = info;
-        // Arc tables only matter for solving, and charged speeds would rebuild them every frame
+        // Arc tables only matter for solving
         let drag = std::mem::replace(&mut info.drag, 0.0);
         let mut solver = Solver::new(localplayer, eye, info, 0.0);
         solver.info.drag = drag;
