@@ -36,8 +36,8 @@ pub struct PredictionPaths {
     pub projectile: Vec<Vec3>,
     /// Where an explosive blasts from and how far out it still counts as a hit
     pub blast: Option<(Vec3, f32)>,
-    /// Realtime to stop drawing at
-    pub until: f32,
+    /// Realtime the shot was fired at
+    pub fired_at: f32,
 }
 
 // TODO: Use arc swap?

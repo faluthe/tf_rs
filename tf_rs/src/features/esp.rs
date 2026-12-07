@@ -457,18 +457,29 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
     let now = Interfaces::global_vars().realtime;
     let (fired, preview) = {
         let g = Globals::read();
-        let fired = g.prediction.as_ref().filter(|p| now <= p.until).cloned();
+        let fired = g
+            .prediction
+            .as_ref()
+            .filter(|p| now <= p.fired_at + SHOT_SHOWN + SHOT_FADE)
+            .cloned();
         let preview = g.aim_preview.filter(|(_, until)| now <= *until);
         (fired, preview)
     };
     if let Some(paths) = fired {
-        draw(&paths.player, &aim.target_path_color);
-        draw(&paths.projectile, &aim.shot_path_color);
+        // Held, then faded out, the next shot fired replaces it straight away
+        let left = (paths.fired_at + SHOT_SHOWN + SHOT_FADE - now) / SHOT_FADE;
+        let fade = |c: &Color| Color {
+            a: (c.a as f32 * left.clamp(0.0, 1.0)) as u8,
+            ..*c
+        };
+        let (target_color, shot_color) = (fade(&aim.target_path_color), fade(&aim.shot_path_color));
+        draw(&paths.player, &target_color);
+        draw(&paths.projectile, &shot_color);
         match (aim.shot_marker, paths.projectile.last()) {
             (SHOT_PLAYER_BOX, Some(end)) => {
-                draw_box_outline(surface, end, &PLAYER_HALF, &aim.shot_path_color)
+                draw_box_outline(surface, end, &PLAYER_HALF, &shot_color)
             }
-            _ => land(&paths.projectile, &aim.shot_path_color),
+            _ => land(&paths.projectile, &shot_color),
         }
         if let Some((center, radius)) = paths.blast {
             let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
@@ -477,7 +488,7 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
                     center + Vec3::new(a.cos() * radius, a.sin() * radius, 0.0)
                 })
                 .collect();
-            draw(&circle, &aim.shot_path_color);
+            draw(&circle, &shot_color);
         }
     }
     if aim.draw_aim_point
@@ -501,6 +512,10 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
     }
 }
 
+/// Seconds a fired shot's paths are drawn in full
+const SHOT_SHOWN: f32 = 5.0;
+/// Seconds they then take to fade out
+const SHOT_FADE: f32 = 1.0;
 /// Half the width of the boxes marking where projectiles land
 const LANDING_SIZE: f32 = 3.0;
 /// Lines around the circle a blast still counts as a hit within

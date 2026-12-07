@@ -125,20 +125,55 @@ fn drop_charge(localplayer: &Player, cmd: &mut UserCmd) {
     PUT_AWAY.store(held, atomic::Ordering::Relaxed);
 }
 
+const ATTACK: i32 = Buttons::InAttack as i32;
+
 pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Config) {
     track_in_flight(localplayer);
-    let aim = &config.aimbot;
     let Some(info) = weapon_info(localplayer, weapon) else {
         aimbot::publish(None);
         return;
     };
+    let charging = info.charge && charge_time(weapon, localplayer.curtime()) > 0.0;
+    let can_attack = localplayer.can_attack();
+    let drawn = aim_and_fire(localplayer, weapon, cmd, config, info, charging, can_attack);
+    // Any other shot, one fired by hand included, takes the last one's paths away
+    if !drawn && fires(&info, weapon, charging, can_attack, cmd.buttons) {
+        Globals::write().prediction = None;
+    }
+}
 
-    const ATTACK: i32 = Buttons::InAttack as i32;
+/// Whether the command fires the held weapon with `buttons` held
+fn fires(
+    info: &ProjectileInfo,
+    weapon: &Weapon,
+    charging: bool,
+    can_attack: bool,
+    buttons: i32,
+) -> bool {
+    // Charged weapons fire on the command that lets go, others on any with attack held
+    let fires = if info.charge {
+        charging && (buttons & ATTACK) == 0
+    } else {
+        can_attack && (buttons & ATTACK) != 0
+    };
+    // Out of ammo the attack does nothing, and mid reload the first press only cuts it short
+    fires && weapon.clip() != 0
+}
+
+/// Aim and fire at the best target, true when the shot fired had its paths stored for drawing
+fn aim_and_fire(
+    localplayer: &Player,
+    weapon: &Weapon,
+    cmd: &mut UserCmd,
+    config: &Config,
+    info: ProjectileInfo,
+    charging: bool,
+    can_attack: bool,
+) -> bool {
+    let aim = &config.aimbot;
     let attacking = (cmd.buttons & ATTACK) != 0;
     let key = aim.key.use_key;
     let key_down = Globals::read().aimbot_key_down;
-    let charging = info.charge && charge_time(weapon, localplayer.curtime()) > 0.0;
-    let can_attack = localplayer.can_attack();
     // Shots fired by hand are taken whatever their chance, only the key holds out for a likely one
     let low = aim.hit_chance_key.use_key && Globals::read().hit_chance_low;
     let hit_chance = if low {
@@ -217,7 +252,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         should_headshot: info.headshot && matches!(s.pick, Pick::Player(_)),
     }));
     let Some((selected, searched)) = chosen else {
-        return;
+        return false;
     };
 
     if !looking {
@@ -227,7 +262,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
                 preview(&found.paths);
             }
         }
-        return;
+        return false;
     }
 
     let (found, waiting) = searched.unwrap_or_else(|| search(&selected));
@@ -246,7 +281,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         {
             drop_charge(localplayer, cmd);
         }
-        return;
+        return false;
     };
 
     if info.charge {
@@ -256,14 +291,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
     cmd.view_angles = found.angles;
 
-    // Charged weapons fire on the command that lets go, others on any with attack held
-    let fires = if info.charge {
-        charging && (cmd.buttons & ATTACK) == 0
-    } else {
-        can_attack && (cmd.buttons & ATTACK) != 0
-    };
-    // Out of ammo the attack does nothing, and mid reload the first press only cuts it short
-    let fires = fires && weapon.clip() != 0;
+    let fires = fires(&info, weapon, charging, can_attack, cmd.buttons);
     if fires && info.splash && !info.charge {
         tracking::record(found.index, found.land_time, found.time, found.knockback);
     }
@@ -276,11 +304,12 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
     }
     // Only what's fired gets its paths drawn, a line for a shot that never left looks like a miss
     if aim.draw_prediction && fires {
-        let now = Interfaces::global_vars().realtime;
         let mut paths = found.paths;
-        paths.until = now + found.time + helpers::round_trip();
+        paths.fired_at = Interfaces::global_vars().realtime;
         Globals::write().prediction = Some(paths);
+        return true;
     }
+    false
 }
 
 /// Seconds a shot that isn't fired stays drawn, long enough to bridge the ticks between searches
@@ -612,7 +641,7 @@ impl Search<'_> {
                 player: positions[..=at].to_vec(),
                 projectile: hit.shot.path,
                 blast,
-                until: 0.0,
+                fired_at: 0.0,
             },
             land_time: land,
             shot: Some(shot_feed::Prediction {
@@ -722,7 +751,7 @@ impl Search<'_> {
                 player: Vec::new(),
                 projectile: shot.path,
                 blast: None,
-                until: 0.0,
+                fired_at: 0.0,
             },
             land_time,
             shot: None,
