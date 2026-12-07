@@ -636,6 +636,8 @@ struct_with_serialize! {
         /// Draw where the shot the aimbot would take lands, before it's fired
         pub draw_aim_point: bool,
         pub aim_point_color: Color,
+        /// How the aim point is marked, a cube or a crosshair
+        pub aim_point_marker: usize,
         /// A notification and log line for each projectile shot, hit or miss
         pub shot_notifications: bool,
     }
@@ -693,6 +695,7 @@ impl Default for AimbotConfig {
             view_path_color: Color::hex(0x00c8ff),
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
+            aim_point_marker: 0,
             shot_notifications: false,
         }
     }

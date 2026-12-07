@@ -483,7 +483,10 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
     if aim.draw_aim_point
         && let Some((end, _)) = preview
     {
-        draw_cube(surface, &end, LANDING_SIZE, &aim.aim_point_color);
+        match aim.aim_point_marker {
+            AIM_POINT_CROSSHAIR => draw_crosshair(surface, &end, &aim.aim_point_color),
+            _ => draw_cube(surface, &end, LANDING_SIZE, &aim.aim_point_color),
+        }
     }
     if aim.draw_view_path
         && let Some(path) = projectile::view_path(localplayer)
@@ -499,6 +502,25 @@ const LANDING_SIZE: f32 = 3.0;
 const BLAST_SEGMENTS: usize = 32;
 /// `shot_marker` for a player sized box rather than a cube
 const SHOT_PLAYER_BOX: usize = 1;
+/// `aim_point_marker` for a crosshair rather than a cube
+const AIM_POINT_CROSSHAIR: usize = 1;
+/// Pixels each arm of the aim point crosshair reaches out from its middle
+const CROSSHAIR_ARM: i32 = 8;
+/// Pixels across each bar of the aim point crosshair
+const CROSSHAIR_WIDTH: i32 = 2;
+
+/// A "+" on the screen over `point`, the same size however far away it is
+fn draw_crosshair(surface: &Surface, point: &Vec3, color: &Color) {
+    let Some(at) = helpers::view::world_to_screen(point) else {
+        return;
+    };
+    let (x, y) = (at.x.round() as i32, at.y.round() as i32);
+    let (arm, w) = (CROSSHAIR_ARM, CROSSHAIR_WIDTH);
+    surface.draw_set_color_c(color);
+    surface.draw_filled_rect(x - arm, y - w / 2, x + arm + 1, y - w / 2 + w);
+    surface.draw_filled_rect(x - w / 2, y - arm, x - w / 2 + w, y + arm + 1);
+}
+
 /// Half the size of a standing player's box on each axis
 const PLAYER_HALF: Vec3 = Vec3 {
     x: 24.0,
