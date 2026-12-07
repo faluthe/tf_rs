@@ -23,7 +23,7 @@ macro_rules! vfunc {
 /// Getter reading a `Type` at a fixed byte offset from `self.this`.
 ///
 /// ```ignore
-/// offset_get!(pub fn team: Team, 0xDC);
+/// offset_get!(pub fn origin: Vec3, 0x328);
 /// ```
 #[macro_export]
 macro_rules! offset_get {

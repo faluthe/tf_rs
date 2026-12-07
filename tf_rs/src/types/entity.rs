@@ -26,7 +26,16 @@ pub fn handle_index(handle: u32) -> i32 {
 }
 
 impl Entity {
-    offset_get!(pub fn team: Team, 0xDC);
+    /// Read as an i32 first: players who haven't joined a team hold 0, which isn't a valid enum
+    pub fn team(&self) -> Team {
+        let raw = unsafe { core::ptr::read((self.this as *const u8).add(0xDC) as *const i32) };
+        match raw {
+            1 => Team::Spectator,
+            2 => Team::Red,
+            3 => Team::Blue,
+            _ => Team::Unassigned,
+        }
+    }
     offset_get!(pub fn origin: Vec3, 0x328);
     offset_get!(pub fn simulation_time: f32, 0x98);
     offset_get!(pub fn velocity: Vec3, 0x168);
@@ -267,6 +276,7 @@ pub enum ClassId {
 #[repr(i32)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Team {
+    Unassigned = 0,
     Spectator = 1,
     Red = 2,
     Blue = 3,
@@ -277,7 +287,7 @@ impl Team {
         match self {
             Team::Red => &rgba::RED,
             Team::Blue => &rgba::BLUE,
-            Team::Spectator => &rgba::WHITE,
+            Team::Spectator | Team::Unassigned => &rgba::WHITE,
         }
     }
 }
