@@ -111,7 +111,6 @@ impl ArcTable {
         let tick = Interfaces::global_vars().interval_per_tick;
         let ticks = (max_time / tick).ceil() as usize;
         let pitches: Vec<f32> = (-89..=89).map(|p| p as f32).collect();
-        let started = std::time::Instant::now();
         let arcs: Vec<Vec<(f32, f32)>> = pitches
             .iter()
             .map(|pitch| {
@@ -124,13 +123,6 @@ impl ArcTable {
                     .collect()
             })
             .collect();
-        // DEBUG: temporary, how long the game's physics takes to build a table
-        log::info!(
-            "Arc table, {} arcs of {} ticks, built in {:.1} ms",
-            arcs.len(),
-            ticks,
-            started.elapsed().as_secs_f64() * 1000.0
-        );
         ArcTable { pitches, arcs }
     }
 
