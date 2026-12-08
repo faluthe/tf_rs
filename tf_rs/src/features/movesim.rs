@@ -338,6 +338,8 @@ fn record_move(h: &mut History, player: &Player, sim_time: f32) {
         }
     }
 
+    // The game's velocity comes from the last two rounded origins, too noisy to judge turns by
+    let smoothed = h.avg_velocity.unwrap_or(velocity);
     let max_speed = player.max_speed();
     let direction = if player.in_cond(Cond::ShieldCharge) {
         // Charging moves straight forward at full speed
@@ -353,9 +355,9 @@ fn record_move(h: &mut History, player: &Player, sim_time: f32) {
         Vec3::new(cmd.forward, -cmd.side, 0.0)
     } else {
         match mode {
-            Mode::Ground => velocity.to_2d(),
-            Mode::Air => velocity.to_2d().normalized() * max_speed,
-            Mode::Swim => velocity.to_2d() * 2.0,
+            Mode::Ground => smoothed.to_2d(),
+            Mode::Air => smoothed.to_2d().normalized() * max_speed,
+            Mode::Swim => smoothed.to_2d() * 2.0,
         }
     };
 
