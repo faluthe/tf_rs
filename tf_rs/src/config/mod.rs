@@ -626,14 +626,20 @@ struct_with_serialize! {
         pub draw_prediction: bool,
         /// Fired shots and where they land
         pub shot_path_color: Color,
+        /// How where a fired shot lands is marked, a cube or a player sized box
+        pub shot_marker: usize,
         /// Where the target of a fired shot was predicted to go
         pub target_path_color: Color,
         /// Draw where a shot along the view would go, every frame
         pub draw_view_path: bool,
         pub view_path_color: Color,
+        /// How where the view path ends is marked, a cube or a square lying on the surface
+        pub view_path_marker: usize,
         /// Draw where the shot the aimbot would take lands, before it's fired
         pub draw_aim_point: bool,
         pub aim_point_color: Color,
+        /// How the aim point is marked, a cube or a crosshair
+        pub aim_point_marker: usize,
         /// A notification and log line for each projectile shot, hit or miss
         pub shot_notifications: bool,
     }
@@ -685,11 +691,14 @@ impl Default for AimbotConfig {
             auto_detonate: false,
             draw_prediction: false,
             shot_path_color: Color::hex(0xffd000),
+            shot_marker: 0,
             target_path_color: Color::hex(0xffffff),
             draw_view_path: false,
             view_path_color: Color::hex(0x00c8ff),
+            view_path_marker: 0,
             draw_aim_point: false,
             aim_point_color: Color::hex(0xffd000),
+            aim_point_marker: 0,
             shot_notifications: false,
         }
     }

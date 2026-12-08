@@ -175,6 +175,19 @@ fn aimbot_settings(nk: &Nuklear, config: &mut Config) {
                     Some(&mut aim.aim_point_color),
                 ),
             ]);
+            field(nk, "Shot marker", |nk| {
+                nk.single_select_combo(&["Cube", "Player box"], &mut aim.shot_marker);
+            });
+            if aim.draw_view_path {
+                field(nk, "View path marker", |nk| {
+                    nk.single_select_combo(&["Cube", "Flat"], &mut aim.view_path_marker);
+                });
+            }
+            if aim.draw_aim_point {
+                field(nk, "Aim point marker", |nk| {
+                    nk.single_select_combo(&["Cube", "Crosshair"], &mut aim.aim_point_marker);
+                });
+            }
         }
         nk.row_dynamic(ROW, 1)
             .checkbox("Shot notifications", &mut aim.shot_notifications);

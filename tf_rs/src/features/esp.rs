@@ -457,14 +457,30 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
     let now = Interfaces::global_vars().realtime;
     let (fired, preview) = {
         let g = Globals::read();
-        let fired = g.prediction.as_ref().filter(|p| now <= p.until).cloned();
+        let fired = g
+            .prediction
+            .as_ref()
+            .filter(|p| now <= p.fired_at + SHOT_SHOWN + SHOT_FADE)
+            .cloned();
         let preview = g.aim_preview.filter(|(_, until)| now <= *until);
         (fired, preview)
     };
     if let Some(paths) = fired {
-        draw(&paths.player, &aim.target_path_color);
-        draw(&paths.projectile, &aim.shot_path_color);
-        land(&paths.projectile, &aim.shot_path_color);
+        // Held, then faded out, the next shot fired replaces it straight away
+        let left = (paths.fired_at + SHOT_SHOWN + SHOT_FADE - now) / SHOT_FADE;
+        let fade = |c: &Color| Color {
+            a: (c.a as f32 * left.clamp(0.0, 1.0)) as u8,
+            ..*c
+        };
+        let (target_color, shot_color) = (fade(&aim.target_path_color), fade(&aim.shot_path_color));
+        draw(&paths.player, &target_color);
+        draw(&paths.projectile, &shot_color);
+        match (aim.shot_marker, paths.projectile.last()) {
+            (SHOT_PLAYER_BOX, Some(end)) => {
+                draw_box_outline(surface, end, &PLAYER_HALF, &shot_color)
+            }
+            _ => land(&paths.projectile, &shot_color),
+        }
         if let Some((center, radius)) = paths.blast {
             let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
                 .map(|i| {
@@ -472,26 +488,136 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
                     center + Vec3::new(a.cos() * radius, a.sin() * radius, 0.0)
                 })
                 .collect();
-            draw(&circle, &aim.shot_path_color);
+            draw(&circle, &shot_color);
         }
     }
     if aim.draw_aim_point
         && let Some((end, _)) = preview
     {
-        draw_cube(surface, &end, LANDING_SIZE, &aim.aim_point_color);
+        match aim.aim_point_marker {
+            AIM_POINT_CROSSHAIR => draw_crosshair(surface, &end, &aim.aim_point_color),
+            _ => draw_cube(surface, &end, LANDING_SIZE, &aim.aim_point_color),
+        }
     }
     if aim.draw_view_path
-        && let Some(path) = projectile::view_path(localplayer)
+        && let Some((path, hit)) = projectile::view_path(localplayer)
     {
         draw(&path, &aim.view_path_color);
-        land(&path, &aim.view_path_color);
+        match (aim.view_path_marker, path.last()) {
+            (VIEW_PATH_FLAT, Some(end)) => {
+                draw_flat_square(surface, end, hit, &aim.view_path_color)
+            }
+            _ => land(&path, &aim.view_path_color),
+        }
     }
 }
 
+/// Seconds a fired shot's paths are drawn in full
+const SHOT_SHOWN: f32 = 5.0;
+/// Seconds they then take to fade out
+const SHOT_FADE: f32 = 1.0;
 /// Half the width of the boxes marking where projectiles land
 const LANDING_SIZE: f32 = 3.0;
 /// Lines around the circle a blast still counts as a hit within
 const BLAST_SEGMENTS: usize = 32;
+/// `shot_marker` for a player sized box rather than a cube
+const SHOT_PLAYER_BOX: usize = 1;
+/// `aim_point_marker` for a crosshair rather than a cube
+const AIM_POINT_CROSSHAIR: usize = 1;
+/// Pixels each arm of the aim point crosshair reaches out from its middle
+const CROSSHAIR_ARM: i32 = 8;
+/// Pixels across each bar of the aim point crosshair
+const CROSSHAIR_WIDTH: i32 = 2;
+
+/// A "+" on the screen over `point`, the same size however far away it is
+fn draw_crosshair(surface: &Surface, point: &Vec3, color: &Color) {
+    let Some(at) = helpers::view::world_to_screen(point) else {
+        return;
+    };
+    let (x, y) = (at.x.round() as i32, at.y.round() as i32);
+    let (arm, w) = (CROSSHAIR_ARM, CROSSHAIR_WIDTH);
+    surface.draw_set_color_c(color);
+    surface.draw_filled_rect(x - arm, y - w / 2, x + arm + 1, y - w / 2 + w);
+    surface.draw_filled_rect(x - w / 2, y - arm, x - w / 2 + w, y + arm + 1);
+}
+
+/// `view_path_marker` for a square lying on the surface rather than a cube
+const VIEW_PATH_FLAT: usize = 1;
+/// Half the width of the square marking where the view path lands
+const FLAT_SIZE: f32 = 8.0;
+
+/// A square outline lying on the surface `hit` gives the point on and the normal of, or around
+/// `end` facing the camera when the path ends in the air
+fn draw_flat_square(
+    surface: &Surface,
+    end: &Vec3,
+    hit: Option<projectile::SurfaceHit>,
+    color: &Color,
+) {
+    let Some((camera, angles)) = helpers::view::camera() else {
+        return;
+    };
+    let (center, normal) = hit.map_or_else(
+        || (*end, (camera - *end).normalized()),
+        |h| (h.point, h.normal),
+    );
+    if normal.is_zero() {
+        return;
+    }
+    // Edges level along walls and slopes, and square to the view on floors and ceilings
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    let across = normal.cross(&up);
+    let across = if across.length() > 0.1 {
+        across.normalized()
+    } else {
+        let (_, right, _) = angles.angle_vectors();
+        (right - normal * right.dot(&normal)).normalized()
+    };
+    let along = normal.cross(&across).normalized();
+    let corners: Vec<_> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+        .iter()
+        .map(|&(a, b)| {
+            helpers::view::world_to_screen(
+                &(center + across * (a * FLAT_SIZE) + along * (b * FLAT_SIZE)),
+            )
+        })
+        .collect();
+    surface.draw_set_color_c(color);
+    for i in 0..4 {
+        if let (Some(a), Some(b)) = (corners[i], corners[(i + 1) % 4]) {
+            surface.draw_line(a.x as i32, a.y as i32, b.x as i32, b.y as i32);
+        }
+    }
+}
+
+/// Half the size of a standing player's box on each axis
+const PLAYER_HALF: Vec3 = Vec3 {
+    x: 24.0,
+    y: 24.0,
+    z: 41.0,
+};
+
+/// The edges of a box `half` out from `center` on each axis
+fn draw_box_outline(surface: &Surface, center: &Vec3, half: &Vec3, color: &Color) {
+    let corner = |i: usize| {
+        let side = |bit: usize, h: f32| if i & bit != 0 { h } else { -h };
+        helpers::view::world_to_screen(
+            &(*center + Vec3::new(side(1, half.x), side(2, half.y), side(4, half.z))),
+        )
+    };
+    let corners: Vec<_> = (0..8).map(corner).collect();
+    surface.draw_set_color_c(color);
+    // Each edge joins two corners one bit apart
+    for i in 0..8 {
+        for bit in [1, 2, 4] {
+            if i & bit == 0
+                && let (Some(a), Some(b)) = (corners[i], corners[i | bit])
+            {
+                surface.draw_line(a.x as i32, a.y as i32, b.x as i32, b.y as i32);
+            }
+        }
+    }
+}
 
 /// A solid cube `half` units out from `center` on each side, its faces shaded so it reads as 3D
 fn draw_cube(surface: &Surface, center: &Vec3, half: f32, color: &Color) {
