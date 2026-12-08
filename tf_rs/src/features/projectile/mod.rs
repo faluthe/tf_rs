@@ -251,7 +251,20 @@ fn aim_and_fire(
         target_index: s.index,
         should_headshot: info.headshot && matches!(s.pick, Pick::Player(_)),
     }));
+    // The key holds out for a shot, so rather than let a full charge fire by itself start over,
+    // target or not. A couple of ticks early, it fires on the command that gets there.
+    let drop_if_full = |cmd: &mut UserCmd| {
+        let tick = Interfaces::global_vars().interval_per_tick;
+        if key
+            && key_down
+            && let Some(fires_at) = info.fires_at
+            && charge_time(weapon, localplayer.curtime()) + 2.0 * tick >= fires_at
+        {
+            drop_charge(localplayer, cmd);
+        }
+    };
     let Some((selected, searched)) = chosen else {
+        drop_if_full(cmd);
         return false;
     };
 
@@ -271,16 +284,7 @@ fn aim_and_fire(
         if !info.charge && waiting {
             cmd.buttons &= !ATTACK;
         }
-        // The key holds out for a shot, so rather than let a full charge fire by itself start
-        // over. A couple of ticks early, it fires on the command that gets there.
-        let tick = Interfaces::global_vars().interval_per_tick;
-        if key
-            && key_down
-            && let Some(fires_at) = info.fires_at
-            && charge_time(weapon, localplayer.curtime()) + 2.0 * tick >= fires_at
-        {
-            drop_charge(localplayer, cmd);
-        }
+        drop_if_full(cmd);
         return false;
     };
 
