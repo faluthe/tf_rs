@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use crate::{
     helpers,
     interfaces::Interfaces,
-    types::{ClassId, Entity, Player},
+    types::{Entity, Player},
 };
 
 /// Seconds a shot waits for its projectile to show up before it's taken as never fired
@@ -82,21 +82,13 @@ fn scan_projectiles(local: i32) -> Vec<Scanned> {
         let Some(ent) = list.get_client_entity::<Entity>(i) else {
             continue;
         };
-        let class = ent.class_id();
-        let projectile = matches!(
-            class,
-            Some(
-                ClassId::Rocket
-                    | ClassId::PillOrSticky
-                    | ClassId::Arrow
-                    | ClassId::Flare
-                    | ClassId::CrossbowBolt
-            )
-        );
-        if !projectile || ent.is_dormant() {
+        // By name, class ids move around between game updates
+        let class = ent.class_name();
+        let pipe = class == "CTFGrenadePipebombProjectile";
+        if !(pipe || class.starts_with("CTFProjectile_")) || ent.is_dormant() {
             continue;
         }
-        let thrower = matches!(class, Some(ClassId::PillOrSticky)) && ent.thrower_index() == local;
+        let thrower = pipe && ent.thrower_index() == local;
         if ent.owner_index() == local || thrower {
             out.push(Scanned {
                 handle: ent.ref_handle(),
