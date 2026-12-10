@@ -388,6 +388,9 @@ fn labels(subject: Subject, config: &Config) -> Vec<(Cow<'static, str>, Color)> 
         labels.push(("HS".into(), rgba::RED));
     }
     let cc = &config.esp.conds;
+    if subject == Subject::Teammate && !cc.teammates {
+        return labels;
+    }
     let enemy_only = subject != Subject::Teammate;
     for (cond, name, shown) in [
         (&cc.disguised, "DISGUISED", true),
@@ -395,6 +398,7 @@ fn labels(subject: Subject, config: &Config) -> Vec<(Cow<'static, str>, Color)> 
         (&cc.zoomed, "ZOOMED", true),
         (&cc.invisible, "INVISIBLE", true),
         (&cc.milked, "MILKED", true),
+        (&cc.ubercharged, "UBER", true),
         (&cc.mg, "NO MG", enemy_only),
         (&cc.butter, "BUTTER", enemy_only),
     ] {

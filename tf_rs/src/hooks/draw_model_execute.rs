@@ -32,6 +32,7 @@ pub extern "C" fn hk_draw_model_execute(
 
     // The outlines draw the models in their own colors
     if glow::drawing() {
+        glow::force_material();
         return call_original();
     }
 

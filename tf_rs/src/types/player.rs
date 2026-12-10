@@ -298,6 +298,14 @@ impl Player {
         }
     }
 
+    /// Ubercharged by a medigun, a canteen or otherwise, CTFPlayerShared::IsInvulnerable
+    pub fn is_ubercharged(&self) -> bool {
+        self.in_cond(Cond::Invulnerable)
+            || self.in_cond(Cond::InvulnerableHideUnlessDamaged)
+            || self.in_cond(Cond::InvulnerableUserBuff)
+            || self.in_cond(Cond::InvulnerableCardEffect)
+    }
+
     pub fn is_soldier(&self) -> bool {
         self.player_class() == PlayerClass::Soldier
     }
@@ -351,6 +359,8 @@ pub enum Cond {
     Zoomed = 1,
     Disguised = 3,
     Stealthed = 4,
+    /// Medigun ubercharge
+    Invulnerable = 5,
     Taunting = 7,
     /// A cloaked spy bumped into something, flickering into view
     StealthedBlink = 9,
@@ -358,6 +368,12 @@ pub enum Cond {
     Burning = 22,
     Urine = 24,
     MadMilk = 27,
+    /// Uber whose effect only shows for a moment after taking damage
+    InvulnerableHideUnlessDamaged = 51,
+    /// Uber from a canteen
+    InvulnerableUserBuff = 52,
+    /// Uber from Mann vs. Machine power up cards
+    InvulnerableCardEffect = 57,
     /// Set by the server from a blast jump until it sees us land, the same span as the rocket
     /// and sticky jumper whistle
     BlastJumping = 81,
