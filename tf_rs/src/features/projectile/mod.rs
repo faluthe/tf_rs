@@ -52,6 +52,17 @@ const AIM_REACH: f32 = 48.0;
 const HIT_REACH: f32 = 0.6;
 /// Half the width of a player's box, how far off a direct hit can land
 const BODY_RADIUS: f32 = 24.0;
+/// Seconds from a target's last update to a shot landing past which predictions stop landing,
+/// the shot's chance scaled down to `LONG_FLIGHT_SCALE` by `LONG_FLIGHT_END`
+const LONG_FLIGHT: f32 = 0.85;
+const LONG_FLIGHT_END: f32 = 1.1;
+const LONG_FLIGHT_SCALE: f32 = 0.2;
+
+/// How much of its chance a shot landing `flight` seconds after the target's last update keeps
+fn flight_scale(flight: f32) -> f32 {
+    let t = ((flight - LONG_FLIGHT) / (LONG_FLIGHT_END - LONG_FLIGHT)).clamp(0.0, 1.0);
+    1.0 - (1.0 - LONG_FLIGHT_SCALE) * t
+}
 
 struct Found {
     index: i32,
@@ -607,16 +618,18 @@ impl Search<'_> {
         let hit = search();
         let mut positions = sim.path.clone();
         positions.push(sim.origin());
-        let chance = sim.hit_chance();
+        let steady = sim.hit_chance();
         drop(sim);
         let hit = hit?;
-        if chance < self.min_chance {
-            return None;
-        }
 
         // Ticks the sim ran before the shot leaves
         let lead = choke + latency_ticks;
         let ticks = hit.ticks;
+        let flight = (lead + ticks) as f32 * tick;
+        let chance = steady * flight_scale(flight);
+        if chance < self.min_chance {
+            return None;
+        }
         let origin = mains[(ticks - 1) as usize];
         let at = (lead + ticks) as usize;
         let land = start_time + (lead + ticks) as f32 * tick;
