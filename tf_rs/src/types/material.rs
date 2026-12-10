@@ -31,6 +31,13 @@ impl Material {
         (found && !ptr.is_null()).then(|| MaterialVar::from_raw(ptr))
     }
 
+    /// Keep the material loaded. A map change unloads every material nothing holds a reference
+    /// to, dropping its parameters and the flags set on it
+    pub fn increment_reference_count(&self) {
+        let f = vfunc!(self.vtable, 12, (*mut c_void) -> ());
+        f(self.this);
+    }
+
     pub fn set_material_var_flags(&self, flag: i32, on: bool) {
         let f = vfunc!(self.vtable, 29, (*mut c_void, i32, bool) -> ());
         f(self.this, flag, on);

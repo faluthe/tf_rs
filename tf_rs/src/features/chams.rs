@@ -335,7 +335,12 @@ pub fn init() {
                     .iter()
                     .enumerate()
                     .map(|(layer, Layer { source, .. })| match source {
-                        Source::Find(path) => material_system.find_material(path),
+                        // Created materials start with a reference, found ones don't
+                        Source::Find(path) => {
+                            let material = material_system.find_material(path)?;
+                            material.increment_reference_count();
+                            Some(material)
+                        }
                         Source::Create(vmt) => {
                             let name = CString::new(format!("__chams_{i}_{layer}")).ok()?;
                             let vmt = CString::new(*vmt).ok()?;
