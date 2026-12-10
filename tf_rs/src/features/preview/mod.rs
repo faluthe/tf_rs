@@ -395,6 +395,7 @@ fn labels(subject: Subject, config: &Config) -> Vec<(Cow<'static, str>, Color)> 
         (&cc.zoomed, "ZOOMED", true),
         (&cc.invisible, "INVISIBLE", true),
         (&cc.milked, "MILKED", true),
+        (&cc.ubercharged, "UBER", true),
         (&cc.mg, "NO MG", enemy_only),
         (&cc.butter, "BUTTER", enemy_only),
     ] {

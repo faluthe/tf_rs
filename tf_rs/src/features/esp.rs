@@ -153,6 +153,10 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
                         conds.push(("MILKED".to_string(), cc.milked.color));
                     }
 
+                    if cc.ubercharged.enabled && player.is_ubercharged() {
+                        conds.push(("UBER".to_string(), cc.ubercharged.color));
+                    }
+
                     if !friendly
                         && cc.mg.enabled
                         && localplayer.is_soldier()

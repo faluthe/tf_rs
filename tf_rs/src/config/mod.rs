@@ -556,6 +556,7 @@ struct_with_serialize! {
         pub zoomed: CondDisplayConfig,
         pub invisible: CondDisplayConfig,
         pub milked: CondDisplayConfig,
+        pub ubercharged: CondDisplayConfig,
         pub mg: CondDisplayConfig,
         pub butter: CondDisplayConfig,
         pub category: bool,

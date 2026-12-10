@@ -203,6 +203,7 @@ fn conditions(nk: &Nuklear, conds: &mut CondsDisplayConfig) {
         zoomed,
         invisible,
         milked,
+        ubercharged,
         mg,
         butter,
         category,
@@ -213,6 +214,7 @@ fn conditions(nk: &Nuklear, conds: &mut CondsDisplayConfig) {
         ("Zoomed", zoomed),
         ("Invisible", invisible),
         ("Milked", milked),
+        ("Ubercharged", ubercharged),
         ("No MG", mg),
         ("Butter", butter),
     ];
