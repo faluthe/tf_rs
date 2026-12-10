@@ -1,34 +1,66 @@
 use std::{
     ffi::{CStr, CString},
-    sync::OnceLock,
+    sync::{OnceLock, atomic::AtomicU32},
 };
 
 use log::warn;
 
 use crate::{
     interfaces::Interfaces,
-    types::{Color, Material, material::MATERIAL_VAR_NO_DRAW},
+    types::{
+        Color, Material,
+        material::{MATERIAL_VAR_NO_DRAW, MaterialVar},
+    },
 };
 
-/// A loaded layer. Its parameters are looked up on every use, a map change rebuilds them
+/// A parameter of a loaded layer, looked up on every use since reloading the material rebuilds
+/// them, through a cache so drawing never searches the symbol table
+struct Param {
+    name: &'static CStr,
+    cache: AtomicU32,
+}
+
+impl Param {
+    fn get(&self, material: &Material) -> Option<MaterialVar> {
+        material.find_var_fast(self.name, &self.cache)
+    }
+}
+
+/// A loaded layer and which of the parameters set while drawing it has
 pub struct Loaded {
     pub material: Material,
+    scale: Option<Param>,
+    tints: Vec<Param>,
 }
 
 /// Parameters the draw color doesn't reach, set to it instead
 const TINTS: [&CStr; 3] = [c"$phongtint", c"$envmaptint", c"$selfillumtint"];
 
 impl Loaded {
+    fn new(material: Material) -> Self {
+        let param = |name: &'static CStr| {
+            material.find_var(name).map(|_| Param {
+                name,
+                cache: AtomicU32::new(0),
+            })
+        };
+        Loaded {
+            material,
+            scale: param(c"$chamsscale"),
+            tints: TINTS.into_iter().filter_map(param).collect(),
+        }
+    }
+
     /// Texture scale of materials that read it from `$chamsscale`
     pub fn scale(&self, scale: f32) {
-        if let Some(var) = self.material.find_var(c"$chamsscale") {
+        if let Some(var) = self.scale.as_ref().and_then(|p| p.get(&self.material)) {
             var.set_float(scale);
         }
     }
 
     /// Tint reflections and self illumination `color`
     pub fn tint(&self, color: Color) {
-        for var in TINTS.iter().filter_map(|name| self.material.find_var(name)) {
+        for var in self.tints.iter().filter_map(|p| p.get(&self.material)) {
             var.set_vec3(
                 color.r as f32 / 255.0,
                 color.g as f32 / 255.0,
@@ -358,7 +390,7 @@ pub fn init() {
                     .into_iter()
                     .map(|material| {
                         material.set_material_var_flags(MATERIAL_VAR_NO_DRAW, false);
-                        Loaded { material }
+                        Loaded::new(material)
                     })
                     .collect()
             })

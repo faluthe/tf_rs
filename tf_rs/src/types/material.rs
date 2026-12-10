@@ -1,4 +1,7 @@
-use std::ffi::{CStr, c_char, c_void};
+use std::{
+    ffi::{CStr, c_char, c_void},
+    sync::atomic::AtomicU32,
+};
 
 use crate::{traits::FromRaw, vfunc};
 
@@ -29,6 +32,15 @@ impl Material {
         let mut found = false;
         let ptr = f(self.this, name.as_ptr(), &mut found, false);
         (found && !ptr.is_null()).then(|| MaterialVar::from_raw(ptr))
+    }
+
+    /// The material's shader parameter `name`, looked up through `cache` so that after the
+    /// first call the symbol table isn't touched. The table's lookups aren't safe alongside the
+    /// render thread's: one running on each thread can hand either of them the other's symbol
+    pub fn find_var_fast(&self, name: &CStr, cache: &AtomicU32) -> Option<MaterialVar> {
+        let f = vfunc!(self.vtable, 47, (*mut c_void, *const c_char, *mut u32) -> *mut c_void);
+        let ptr = f(self.this, name.as_ptr(), cache.as_ptr());
+        (!ptr.is_null()).then(|| MaterialVar::from_raw(ptr))
     }
 
     /// Keep the material loaded. A map change unloads every material nothing holds a reference
