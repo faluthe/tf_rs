@@ -34,6 +34,15 @@ pub fn drawing() -> bool {
     DRAWING.load(Ordering::Relaxed)
 }
 
+/// Put the outline's flat color back on the model about to be drawn. An ubercharged player's
+/// weapon and cosmetics swap in the uber material and clear the override once drawn, which
+/// would leave every model drawn after them without it
+pub fn force_material() {
+    if let Some(Some(spread)) = SPREAD.get() {
+        Interfaces::model_render().forced_material_override(Some(&spread.color));
+    }
+}
+
 /// Every pixel of the models, so the outline only lands around them
 const STENCIL_MODELS: StencilState = StencilState {
     enable: true,
