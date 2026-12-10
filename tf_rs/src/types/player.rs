@@ -298,9 +298,10 @@ impl Player {
         }
     }
 
-    /// Ubercharged by a medigun, a canteen or otherwise
+    /// Ubercharged by a medigun, a canteen or otherwise, CTFPlayerShared::IsInvulnerable
     pub fn is_ubercharged(&self) -> bool {
         self.in_cond(Cond::Invulnerable)
+            || self.in_cond(Cond::InvulnerableHideUnlessDamaged)
             || self.in_cond(Cond::InvulnerableUserBuff)
             || self.in_cond(Cond::InvulnerableCardEffect)
     }
@@ -367,6 +368,8 @@ pub enum Cond {
     Burning = 22,
     Urine = 24,
     MadMilk = 27,
+    /// Uber whose effect only shows for a moment after taking damage
+    InvulnerableHideUnlessDamaged = 51,
     /// Uber from a canteen
     InvulnerableUserBuff = 52,
     /// Uber from Mann vs. Machine power up cards
