@@ -133,49 +133,51 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
 
                     let cc = &config.esp.conds;
 
-                    if cc.disguised.enabled && player.in_cond(Cond::Disguised) {
-                        conds.push(("DISGUISED".to_string(), cc.disguised.color));
-                    }
+                    if !friendly || cc.teammates {
+                        if cc.disguised.enabled && player.in_cond(Cond::Disguised) {
+                            conds.push(("DISGUISED".to_string(), cc.disguised.color));
+                        }
 
-                    if cc.taunting.enabled && player.in_cond(Cond::Taunting) {
-                        conds.push(("TAUNTING".to_string(), cc.taunting.color));
-                    }
+                        if cc.taunting.enabled && player.in_cond(Cond::Taunting) {
+                            conds.push(("TAUNTING".to_string(), cc.taunting.color));
+                        }
 
-                    if cc.zoomed.enabled && player.in_cond(Cond::Zoomed) {
-                        conds.push(("ZOOMED".to_string(), cc.zoomed.color));
-                    }
+                        if cc.zoomed.enabled && player.in_cond(Cond::Zoomed) {
+                            conds.push(("ZOOMED".to_string(), cc.zoomed.color));
+                        }
 
-                    if cc.invisible.enabled && player.is_invisible() {
-                        conds.push(("INVISIBLE".to_string(), cc.invisible.color));
-                    }
+                        if cc.invisible.enabled && player.is_invisible() {
+                            conds.push(("INVISIBLE".to_string(), cc.invisible.color));
+                        }
 
-                    if cc.milked.enabled && player.in_cond(Cond::MadMilk) {
-                        conds.push(("MILKED".to_string(), cc.milked.color));
-                    }
+                        if cc.milked.enabled && player.in_cond(Cond::MadMilk) {
+                            conds.push(("MILKED".to_string(), cc.milked.color));
+                        }
 
-                    if cc.ubercharged.enabled && player.is_ubercharged() {
-                        conds.push(("UBER".to_string(), cc.ubercharged.color));
-                    }
+                        if cc.ubercharged.enabled && player.is_ubercharged() {
+                            conds.push(("UBER".to_string(), cc.ubercharged.color));
+                        }
 
-                    if !friendly
-                        && cc.mg.enabled
-                        && localplayer.is_soldier()
-                        && player.health() > 195
-                    {
-                        conds.push(("NO MG".to_string(), cc.mg.color));
-                    }
+                        if !friendly
+                            && cc.mg.enabled
+                            && localplayer.is_soldier()
+                            && player.health() > 195
+                        {
+                            conds.push(("NO MG".to_string(), cc.mg.color));
+                        }
 
-                    if !friendly
-                        && cc.butter.enabled
-                        && localplayer.is_soldier()
-                        && player.health() <= 65
-                    {
-                        conds.push(("BUTTER".to_string(), cc.butter.color));
-                    }
+                        if !friendly
+                            && cc.butter.enabled
+                            && localplayer.is_soldier()
+                            && player.health() <= 65
+                        {
+                            conds.push(("BUTTER".to_string(), cc.butter.color));
+                        }
 
-                    if cc.category && player_cat != player_db::PlayerCategory::None {
-                        let label = player_cat.display_name();
-                        conds.push((label, player_cat.color(&config.colors.player_categories)));
+                        if cc.category && player_cat != player_db::PlayerCategory::None {
+                            let label = player_cat.display_name();
+                            conds.push((label, player_cat.color(&config.colors.player_categories)));
+                        }
                     }
 
                     Some(bbox)

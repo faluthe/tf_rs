@@ -207,6 +207,7 @@ fn conditions(nk: &Nuklear, conds: &mut CondsDisplayConfig) {
         mg,
         butter,
         category,
+        teammates,
     } = conds;
     let mut list = [
         ("Disguised", disguised),
@@ -226,6 +227,9 @@ fn conditions(nk: &Nuklear, conds: &mut CondsDisplayConfig) {
     if *category {
         names.push("Category");
     }
+    if *teammates {
+        names.push("Teammates");
+    }
     let swatches: Vec<Swatch> = list
         .iter()
         .filter(|(_, c)| c.enabled)
@@ -239,6 +243,7 @@ fn conditions(nk: &Nuklear, conds: &mut CondsDisplayConfig) {
                 .map(|(name, c)| ToggleColor::new(name, &mut c.enabled, Some(&mut c.color)))
                 .collect();
             items.push(ToggleColor::new("Category", category, None));
+            items.push(ToggleColor::new("Teammates", teammates, None));
             nk.toggle_color_list(&mut items);
         });
     });

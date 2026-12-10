@@ -549,7 +549,7 @@ impl Default for CondDisplayConfig {
 }
 
 struct_with_serialize! {
-    #[derive(Default, Clone)]
+    #[derive(Clone)]
     pub struct CondsDisplayConfig {
         pub disguised: CondDisplayConfig,
         pub taunting: CondDisplayConfig,
@@ -560,6 +560,25 @@ struct_with_serialize! {
         pub mg: CondDisplayConfig,
         pub butter: CondDisplayConfig,
         pub category: bool,
+        /// Whether teammates get condition labels too
+        pub teammates: bool,
+    }
+}
+
+impl Default for CondsDisplayConfig {
+    fn default() -> Self {
+        CondsDisplayConfig {
+            disguised: Default::default(),
+            taunting: Default::default(),
+            zoomed: Default::default(),
+            invisible: Default::default(),
+            milked: Default::default(),
+            ubercharged: Default::default(),
+            mg: Default::default(),
+            butter: Default::default(),
+            category: false,
+            teammates: true,
+        }
     }
 }
 
