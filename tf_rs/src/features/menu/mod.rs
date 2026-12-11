@@ -1,15 +1,19 @@
 mod aimbot;
 mod config;
 mod esp;
+mod kit_preview;
 mod logging;
 mod misc;
+mod model;
 mod players;
+mod popups;
 mod preview;
+mod render;
 
 use std::sync::Mutex;
 
 use nuklear::{
-    Color, Nuklear, Rect,
+    Color, Nuklear, Palette, Rect,
     flags::{LayoutFormat, PanelFlags, TextAlignment},
 };
 
@@ -48,6 +52,18 @@ const TABS: [(&str, MenuTab); 6] = [
     ("Config", MenuTab::Config),
     ("Log", MenuTab::Logging),
 ];
+
+/// Menu state that outlives a frame
+#[derive(Default)]
+pub struct Ui {
+    pub popups: popups::Popups,
+}
+
+/// The active theme's palette. Not theme::current(), which reads the config the menu holds
+/// the write lock on.
+fn palette(nk: &Nuklear) -> Palette {
+    nk.palette().unwrap_or(crate::features::theme::THEMES[0].palette)
+}
 
 pub fn draw(nk: &Nuklear) {
     let mut bounds = MENU_BOUNDS.lock().unwrap_or_else(|e| e.into_inner());
@@ -100,6 +116,7 @@ pub fn draw(nk: &Nuklear) {
         preview::preview_panel(nk, *bounds);
     } else {
         crate::features::preview::hide();
+        kit_preview::draw(nk, *bounds);
     }
 }
 

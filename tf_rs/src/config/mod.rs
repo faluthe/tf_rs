@@ -402,6 +402,8 @@ impl Default for ChamsTargetConfig {
 struct_with_serialize! {
     #[derive(Clone, Copy)]
     pub struct ChamsLayerConfig {
+        /// An overlay in use, one that isn't is never drawn
+        pub enabled: bool,
         // Index into chams::MATERIALS
         pub material: usize,
         // Draw where the entity can be seen
@@ -416,6 +418,7 @@ struct_with_serialize! {
 impl Default for ChamsLayerConfig {
     fn default() -> Self {
         ChamsLayerConfig {
+            enabled: false,
             material: 0,
             visible: false,
             occluded: false,
@@ -491,18 +494,24 @@ impl ChamsGroupConfig {
         }
     }
 
-    /// Every layer, bottom first
+    /// Every layer, bottom first. Overlays not in use have both passes off.
     pub fn layers(&self) -> [ChamsLayerConfig; Self::LAYERS] {
+        let overlay = |l: ChamsLayerConfig| ChamsLayerConfig {
+            visible: l.enabled && l.visible,
+            occluded: l.enabled && l.occluded,
+            ..l
+        };
         [
             ChamsLayerConfig {
+                enabled: true,
                 material: self.material,
                 visible: self.visible,
                 occluded: self.occluded,
                 visible_color: self.visible_color,
                 occluded_color: self.occluded_color,
             },
-            self.overlay1,
-            self.overlay2,
+            overlay(self.overlay1),
+            overlay(self.overlay2),
         ]
     }
 
