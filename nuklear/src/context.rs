@@ -1,4 +1,10 @@
-use std::{ffi::CString, sync::OnceLock};
+use std::{
+    ffi::CString,
+    sync::{
+        OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use nuklear_sys::{
     GLEW_OK, SDL_Event, SDL_GL_CreateContext, SDL_GL_GetCurrentContext, SDL_GLContext, SDL_Window,
@@ -25,11 +31,28 @@ use nuklear_sys::{
 };
 
 use crate::{
-    icon::{ICON_SIZE, Icon},
-    style::{Color, FONT_HEADING, Font, HEADING_SIZE, Palette},
+    icon::Icon,
+    style::{BRAND_SIZE, Color, FONT_HEADING, Font, HEADING_SIZE, Palette, TITLE_SIZE},
 };
 
 static CONTEXT: OnceLock<Context> = OnceLock::new();
+/// Index into `Font::ALL` of the body font last set with `set_font`
+static BODY_FONT: AtomicUsize = AtomicUsize::new(0);
+
+/// Fonts the menu draws text in
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TextFont {
+    /// The configured menu font
+    Body,
+    /// The configured menu font a size smaller
+    Small,
+    /// Bold, for card titles
+    Title,
+    /// Bold, a size up from `Title`, for the menu's name
+    Brand,
+    /// Monospace at its body size, for the log
+    Mono,
+}
 
 /// Side of a swatch in a combo header
 const SWATCH: f32 = 12.0;
@@ -43,7 +66,11 @@ pub(crate) struct Context {
     pub new_ctx: SDL_GLContext,
     /// Indexed like `Font::ALL`
     fonts: [*mut nk_font; Font::ALL.len()],
+    /// Indexed like `Font::ALL`, a size smaller
+    small_fonts: [*mut nk_font; Font::ALL.len()],
     heading_font: *mut nk_font,
+    title_font: *mut nk_font,
+    brand_font: *mut nk_font,
     /// Indexed like `Icon::ALL`, None if the icon failed to load
     icons: [Option<nk_image>; Icon::ALL.len()],
 }
@@ -80,10 +107,16 @@ impl Context {
             };
             // First font added becomes the default
             let fonts = Font::ALL.map(|f| {
-                let (data, size) = f.data();
+                let (data, size, _) = f.data();
+                add(data, size)
+            });
+            let small_fonts = Font::ALL.map(|f| {
+                let (data, _, size) = f.data();
                 add(data, size)
             });
             let heading_font = add(FONT_HEADING, HEADING_SIZE);
+            let title_font = add(FONT_HEADING, TITLE_SIZE);
+            let brand_font = add(FONT_HEADING, BRAND_SIZE);
             nk_sdl_font_stash_end();
 
             let icons = Icon::ALL.map(Icon::load);
@@ -96,7 +129,10 @@ impl Context {
                 og_ctx,
                 new_ctx,
                 fonts,
+                small_fonts,
                 heading_font,
+                title_font,
+                brand_font,
                 icons,
             }
         })
@@ -398,6 +434,7 @@ impl Context {
 
     pub(crate) fn set_font(&self, font: Font) {
         let idx = Font::ALL.iter().position(|f| *f == font).unwrap_or(0);
+        BODY_FONT.store(idx, Ordering::Relaxed);
         unsafe {
             nk_style_set_font(self.nk_ctx, &(*self.fonts[idx]).handle);
         }
@@ -413,6 +450,12 @@ impl Context {
         let idx = Font::ALL.iter().position(|f| *f == font).unwrap_or(0);
         unsafe {
             nk_style_push_font(self.nk_ctx, &(*self.fonts[idx]).handle);
+        }
+    }
+
+    pub(crate) fn push_font_handle(&self, font: *const nk_user_font) {
+        unsafe {
+            nk_style_push_font(self.nk_ctx, font);
         }
     }
 
@@ -811,7 +854,7 @@ impl Context {
             let color = if hovered { p.accent } else { p.text_dim };
             if let Some(img) = &self.icons[icon.index()] {
                 // Whole pixels at the icon's native size so it isn't filtered blurry
-                let size = ICON_SIZE as f32;
+                let size = icon.size() as f32;
                 let x = (bounds.x + (bounds.w - size) / 2.0).round();
                 let y = (bounds.y + (bounds.h - size) / 2.0).round();
                 let rect = nk_rect(x, y, size, size);
@@ -819,6 +862,28 @@ impl Context {
             }
             clicked
         }
+    }
+
+    /// Handle of one of the menu's fonts
+    pub(crate) fn text_font(&self, font: TextFont) -> *const nk_user_font {
+        let body = BODY_FONT.load(Ordering::Relaxed);
+        let mono = Font::ALL
+            .iter()
+            .position(|f| *f == Font::Cousine)
+            .unwrap_or(0);
+        let f = match font {
+            TextFont::Body => self.fonts[body],
+            TextFont::Small => self.small_fonts[body],
+            TextFont::Title => self.title_font,
+            TextFont::Brand => self.brand_font,
+            TextFont::Mono => self.fonts[mono],
+        };
+        unsafe { &(*f).handle }
+    }
+
+    /// Icon texture, None if it failed to load
+    pub(crate) fn icon(&self, icon: Icon) -> Option<nk_image> {
+        self.icons[icon.index()]
     }
 
     /// Font handle for drawing, the heading font or the current one

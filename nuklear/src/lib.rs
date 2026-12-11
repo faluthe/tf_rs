@@ -14,12 +14,15 @@
 mod context;
 pub mod flags;
 mod icon;
+pub mod kit;
 pub mod input;
 pub mod nuklear;
 pub mod rect;
 pub mod style;
 
+pub use context::TextFont;
 pub use icon::Icon;
+pub use kit::{Align, PopupAlign, Strip};
 pub use input::Input;
 pub use input::NkKey;
 pub use nuklear::{Nuklear, Scroll, Swatch, ToggleColor};

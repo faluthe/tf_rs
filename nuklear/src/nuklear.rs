@@ -95,7 +95,7 @@ impl<'a> ToggleColor<'a> {
 
 pub struct Nuklear {
     window: *mut SDL_Window,
-    context: &'static Context,
+    pub(crate) context: &'static Context,
 }
 
 impl Nuklear {

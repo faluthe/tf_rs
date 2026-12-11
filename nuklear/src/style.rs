@@ -52,6 +52,29 @@ impl Color {
         }
     }
 
+    /// Mix towards `other`, `t` 0 is self and 1 is `other`
+    pub fn lerp(self, other: Color, t: f32) -> Color {
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
+        Color {
+            r: mix(self.r, other.r),
+            g: mix(self.g, other.g),
+            b: mix(self.b, other.b),
+            a: mix(self.a, other.a),
+        }
+    }
+
+    /// Same color with its alpha scaled by `f`
+    pub fn fade(self, f: f32) -> Color {
+        Color {
+            a: (self.a as f32 * f.clamp(0.0, 1.0)).round() as u8,
+            ..self
+        }
+    }
+
+    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
+        Color { r, g, b, a }
+    }
+
     pub(crate) fn from_f32(r: f32, g: f32, b: f32, a: f32) -> Self {
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         Color {
@@ -163,6 +186,57 @@ pub struct Palette {
     pub text_dim: Color,
     pub accent: Color,
     pub accent_hover: Color,
+}
+
+/// Colors that mean the same in every theme
+impl Color {
+    /// Error log lines
+    pub const ERROR: Color = Color::hex(0xeb5046);
+    /// Warning log lines
+    pub const WARN: Color = Color::hex(0xe6b446);
+    /// Text of buttons that do something drastic, like unloading
+    pub const DANGER: Color = Color::hex(0xe06a5f);
+}
+
+/// Used before a palette has been set
+pub(crate) const FALLBACK_PALETTE: Palette = Palette {
+    bg: Color::hex(0x1a1b1d),
+    panel: Color::hex(0x121314),
+    widget: Color::hex(0x26282b),
+    widget_hover: Color::hex(0x303337),
+    widget_active: Color::hex(0x2b2a26),
+    border: Color::hex(0x34373b),
+    text: Color::hex(0xd4d6d8),
+    text_dim: Color::hex(0x8a8f96),
+    accent: Color::hex(0xc9a14a),
+    accent_hover: Color::hex(0xe0b95c),
+};
+
+/// Shades the menu needs between the palette's colors, so every theme gets them
+impl Palette {
+    /// Card background, a little darker than the window
+    pub fn card_bg(&self) -> Color {
+        self.bg.lerp(self.panel, 0.6)
+    }
+
+    /// Card outline and the rule under its header
+    pub fn card_border(&self) -> Color {
+        self.border.lerp(self.bg, 0.3)
+    }
+
+    /// Floating popup background, a little lighter than the window
+    pub fn popup_bg(&self) -> Color {
+        self.bg.lerp(self.widget, 0.38)
+    }
+
+    pub fn popup_border(&self) -> Color {
+        self.border.lerp(self.text, 0.07)
+    }
+
+    /// Outline of checkboxes, key buttons and empty swatches
+    pub fn control_border(&self) -> Color {
+        self.border.lerp(self.text, 0.04)
+    }
 }
 
 impl Palette {
@@ -354,12 +428,14 @@ impl Font {
         }
     }
 
-    pub(crate) fn data(self) -> (&'static [u8], f32) {
+    /// TTF data, body size and small size, the small one is for dropdowns, values and popups
+    pub(crate) fn data(self) -> (&'static [u8], f32, f32) {
         match self {
-            Font::Roboto => (FONT_ROBOTO, 15.0),
-            Font::Cousine => (FONT_COUSINE, 14.0),
-            Font::Karla => (FONT_KARLA, 15.0),
-            Font::Proggy => (FONT_PROGGY, 13.0),
+            Font::Roboto => (FONT_ROBOTO, 15.0, 13.0),
+            Font::Cousine => (FONT_COUSINE, 14.0, 12.0),
+            Font::Karla => (FONT_KARLA, 15.0, 13.0),
+            // Bitmap style, only crisp at its native size
+            Font::Proggy => (FONT_PROGGY, 13.0, 13.0),
         }
     }
 }
@@ -374,3 +450,7 @@ static FONT_PROGGY: &[u8] = include_bytes!("../../nuklear_sys/nuklear/extra_font
 pub(crate) static FONT_HEADING: &[u8] =
     include_bytes!("../../nuklear_sys/nuklear/extra_font/Roboto-Bold.ttf");
 pub(crate) const HEADING_SIZE: f32 = 13.0;
+/// Card titles, in the heading font
+pub(crate) const TITLE_SIZE: f32 = 11.0;
+/// The name in the title bar, in the heading font
+pub(crate) const BRAND_SIZE: f32 = 12.0;
