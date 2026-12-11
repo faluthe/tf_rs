@@ -61,11 +61,7 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
     movement::bunnyhop(&localplayer, cmd, &config);
     let prediction = Prediction::start(&localplayer, cmd);
     let choice = aimbot::run(&localplayer, cmd, &config);
-    if config.aimbot.master
-        && config.aimbot.projectile
-        && config.aimbot.auto_detonate
-        && !Globals::read().is_spectated
-    {
+    if config.aimbot.master && config.aimbot.projectile && config.aimbot.auto_detonate {
         sticky::run(&localplayer, unsafe { &mut *cmd }, &config);
     }
     backtrack::run(&localplayer, cmd, &config, choice);
