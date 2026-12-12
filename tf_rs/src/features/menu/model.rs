@@ -176,8 +176,6 @@ pub struct Tab {
     pub subs: Vec<Sub>,
 }
 
-// ---- Constructors, to keep the menu's description short ------------------------------------
-
 pub fn toggle(label: &'static str, on: Get<bool>) -> Row {
     Row {
         label: Label::Static(label),
