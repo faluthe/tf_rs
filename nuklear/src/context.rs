@@ -9,23 +9,23 @@ use std::{
 use nuklear_sys::{
     GLEW_OK, SDL_Event, SDL_GL_CreateContext, SDL_GL_GetCurrentContext, SDL_GLContext, SDL_Window,
     glewInit, nk_anti_aliasing_NK_ANTI_ALIASING_ON, nk_begin, nk_bool, nk_button_label,
-    nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_color, nk_combo_begin_label, nk_combo_end, nk_context,
-    nk_draw_text, nk_end, nk_fill_rect, nk_flags, nk_font, nk_font_atlas, nk_font_atlas_add_from_memory, nk_image,
-    nk_input_begin, nk_input_end, nk_input_has_mouse_click_down_in_rect, nk_input_is_key_released,
-    nk_input_is_mouse_hovering_rect, nk_label_colored,
-    nk_layout_row_dynamic, nk_rect,
+    nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_color, nk_combo_begin_label, nk_combo_end,
+    nk_context, nk_draw_text, nk_end, nk_fill_rect, nk_flags, nk_font, nk_font_atlas,
+    nk_font_atlas_add_from_memory, nk_image, nk_input_begin, nk_input_end,
+    nk_input_has_mouse_click_down_in_rect, nk_input_is_key_released,
+    nk_input_is_mouse_hovering_rect, nk_label_colored, nk_layout_row_dynamic, nk_rect,
     nk_sdl_font_stash_begin, nk_sdl_font_stash_end, nk_sdl_handle_event, nk_sdl_init,
-    nk_sdl_render, nk_selectable_label, nk_spacer, nk_stroke_line,
-    nk_style_item_color, nk_style_pop_font,
-    nk_style_push_font, nk_style_set_font, nk_text_alignment_NK_TEXT_CENTERED,
-    nk_user_font, nk_vec2, nk_widget_bounds,
-    nk_widget_width, nk_window_flags_NK_WINDOW_HIDDEN, nk_window_get_bounds, nk_window_get_canvas,
-    nk_window_get_content_region, nk_window_set_bounds,
+    nk_sdl_render, nk_selectable_label, nk_spacer, nk_stroke_line, nk_style_item_color,
+    nk_style_pop_font, nk_style_push_font, nk_style_set_font, nk_text_alignment_NK_TEXT_CENTERED,
+    nk_user_font, nk_vec2, nk_widget_bounds, nk_widget_width, nk_window_flags_NK_WINDOW_HIDDEN,
+    nk_window_get_bounds, nk_window_get_canvas, nk_window_get_content_region, nk_window_set_bounds,
 };
 
 use crate::{
     icon::Icon,
-    style::{BRAND_SIZE, Color, FONT_HEADING, Font, HEADING_SIZE, Palette, TITLE_SIZE},
+    style::{
+        BRAND_SIZE, Color, FONT_HEADING, FONT_PROGGY, Font, HEADING_SIZE, Palette, TITLE_SIZE,
+    },
 };
 
 static CONTEXT: OnceLock<Context> = OnceLock::new();
@@ -109,7 +109,7 @@ impl Context {
             });
             let heading_font = add(FONT_HEADING, HEADING_SIZE);
             let title_font = add(FONT_HEADING, TITLE_SIZE);
-            let brand_font = add(FONT_HEADING, BRAND_SIZE);
+            let brand_font = add(FONT_PROGGY, BRAND_SIZE);
             nk_sdl_font_stash_end();
 
             let icons = Icon::ALL.map(Icon::load);

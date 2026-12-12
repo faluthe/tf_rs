@@ -86,8 +86,6 @@ fn stack(n: usize, h: f32) -> f32 {
     n as f32 * h + (n - 1) as f32 * ROW_GAP
 }
 
-// ---- Players ---------------------------------------------------------------------------
-
 struct InGame {
     team: Team,
     /// Name and GUID
@@ -217,8 +215,6 @@ pub fn category(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui, i: usiz
     }
 }
 
-// ---- Configurations ----------------------------------------------------------------------
-
 pub fn configs_height(_: &Config, _: f32) -> f32 {
     stack(Config::list_configs().len(), LIST_ROW_H)
 }
@@ -273,16 +269,12 @@ pub fn new_config(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui) {
     ui.rows.new_config = [0; NAME_LEN];
 }
 
-// ---- Session -----------------------------------------------------------------------------
-
 pub fn unload(nk: &Nuklear, _: &mut Config, r: Rect, _: &mut Ui) {
     if nk.button(r, "Unload", true) {
         log::info!("Unload requested");
         Globals::write().unload_requested = true;
     }
 }
-
-// ---- Log ---------------------------------------------------------------------------------
 
 pub fn log_level(nk: &Nuklear, _: &mut Config, r: Rect, ui: &mut Ui) {
     let p = super::palette(nk);
