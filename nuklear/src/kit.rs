@@ -7,10 +7,12 @@
 //! `fade_pop`.
 
 use std::{
-    cell::RefCell,
     collections::HashMap,
     ffi::{CStr, CString},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use nuklear_sys::{
@@ -184,14 +186,18 @@ impl Rect {
 /// Fade stack entry: opacity, and whether input is off
 type Fade = (f32, bool);
 
-thread_local! {
-    static FADES: RefCell<Vec<Fade>> = const { RefCell::new(Vec::new()) };
-    /// Window and buffer of the text field being typed in
-    static FOCUSED_EDIT: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
-    /// Whether that field was drawn in the window being built
-    static FOCUSED_DRAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Screen bounds of the last widget placed
-    static LAST: std::cell::Cell<Rect> = const { std::cell::Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)) };
+// Plain statics, not thread locals: a thread local that needs dropping keeps the library loaded
+// after dlclose until its thread exits, and the render thread never does
+static FADES: Mutex<Vec<Fade>> = Mutex::new(Vec::new());
+/// Window and buffer of the text field being typed in
+static FOCUSED_EDIT: Mutex<Option<(usize, usize)>> = Mutex::new(None);
+/// Whether that field was drawn in the window being built
+static FOCUSED_DRAWN: AtomicBool = AtomicBool::new(false);
+/// Screen bounds of the last widget placed
+static LAST: Mutex<Rect> = Mutex::new(Rect::new(0.0, 0.0, 0.0, 0.0));
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Hue, saturation, value and alpha for each color being edited, keyed by its address, plus the
@@ -229,21 +235,21 @@ impl Nuklear {
     /// Dim everything drawn until `fade_pop` to `opacity`, multiplied with fades already pushed.
     /// With `disable` the widgets also stop taking input.
     pub fn fade_push(&self, opacity: f32, disable: bool) {
-        FADES.with_borrow_mut(|f| f.push((opacity, disable)));
+        lock(&FADES).push((opacity, disable));
         self.sync_disabled();
     }
 
     pub fn fade_pop(&self) {
-        FADES.with_borrow_mut(|f| f.pop());
+        lock(&FADES).pop();
         self.sync_disabled();
     }
 
     fn opacity(&self) -> f32 {
-        FADES.with_borrow(|f| f.iter().map(|(o, _)| o).product())
+        lock(&FADES).iter().map(|(o, _)| o).product()
     }
 
     fn disabled(&self) -> bool {
-        FADES.with_borrow(|f| f.iter().any(|(_, d)| *d))
+        lock(&FADES).iter().any(|(_, d)| *d)
     }
 
     /// Turn nuklear's own disabled state on or off to match the fade stack. Only its input
@@ -294,7 +300,7 @@ impl Nuklear {
             nk_layout_space_push(ctx, r.into());
             let mut b = nr(0.0, 0.0, 0.0, 0.0);
             let state = nk_widget(&mut b, ctx);
-            LAST.set(b.into());
+            *lock(&LAST) = b.into();
             (state != nk_widget_layout_states_NK_WIDGET_INVALID).then_some(Slot { b, state })
         }
     }
@@ -306,7 +312,7 @@ impl Nuklear {
 
     /// Screen bounds of the last widget placed, e.g. to keep a popup under its opener
     pub fn last_bounds(&self) -> Rect {
-        LAST.get()
+        *lock(&LAST)
     }
 
     /// Input for a slot, None while it's disabled, under another window or the mouse is off
@@ -660,7 +666,7 @@ impl Nuklear {
         unsafe {
             nk_layout_space_push(ctx, r.into());
             let bounds = nuklear_sys::nk_widget_bounds(ctx);
-            LAST.set(bounds.into());
+            *lock(&LAST) = bounds.into();
             let hovered = !self.disabled()
                 && nk_input_is_mouse_hovering_rect(&(*ctx).input, bounds) != 0
                 && (*(*ctx).current).flags & nk_window_flags_NK_WINDOW_ROM == 0;
@@ -1052,7 +1058,7 @@ impl Nuklear {
             let key = (win as usize, buf.as_ptr() as usize);
             let seq = (*win).edit.seq;
             let name = (*win).edit.name;
-            let focused = FOCUSED_EDIT.get() == Some(key) && (*win).edit.active != 0;
+            let focused = *lock(&FOCUSED_EDIT) == Some(key) && (*win).edit.active != 0;
             if focused {
                 (*win).edit.name = seq;
             }
@@ -1069,10 +1075,10 @@ impl Nuklear {
                     (*win).edit.name = name;
                 }
             } else if (*win).edit.active != 0 && (*win).edit.name == seq {
-                FOCUSED_EDIT.set(Some(key));
-                FOCUSED_DRAWN.set(true);
-            } else if FOCUSED_EDIT.get() == Some(key) {
-                FOCUSED_EDIT.set(None);
+                *lock(&FOCUSED_EDIT) = Some(key);
+                FOCUSED_DRAWN.store(true, Ordering::Relaxed);
+            } else if *lock(&FOCUSED_EDIT) == Some(key) {
+                *lock(&FOCUSED_EDIT) = None;
             }
             self.context.pop_font();
             (*ctx).style.edit = saved;
@@ -1373,13 +1379,13 @@ impl Nuklear {
         unsafe {
             let win = (*ctx).current;
             if !win.is_null()
-                && FOCUSED_DRAWN.get()
-                && FOCUSED_EDIT.get().is_some_and(|(w, _)| w == win as usize)
+                && FOCUSED_DRAWN.load(Ordering::Relaxed)
+                && lock(&FOCUSED_EDIT).is_some_and(|(w, _)| w == win as usize)
             {
                 (*win).edit.old = (*win).edit.seq;
             }
         }
-        FOCUSED_DRAWN.set(false);
+        FOCUSED_DRAWN.store(false, Ordering::Relaxed);
     }
 
     /// Whether `x, y` is on the window `name` or a dropdown it has open
