@@ -17,18 +17,17 @@ use std::{
 
 use nuklear_sys::{
     SDL_GetScancodeName, SDL_Scancode, nk_buttons_NK_BUTTON_LEFT, nk_combo_begin_label,
-    nk_combo_end, nk_draw_image, nk_draw_text, nk_edit_string_zero_terminated,
-    nk_fill_rect, nk_fill_rect_multi_color, nk_filter_default, nk_group_end,
-    nk_hsva_colorfv, nk_input, nk_input_has_mouse_click_down_in_rect, nk_input_is_mouse_hovering_rect,
-    nk_input_mouse_clicked, nk_layout_space_begin, nk_layout_space_end, nk_layout_space_push,
-    nk_layout_format_NK_STATIC, nk_push_scissor, nk_rect, nk_scroll, nk_selectable_label,
-    nk_stroke_circle, nk_stroke_line, nk_stroke_rect, nk_style_item_color, nk_style_item_hide,
-    nk_symbol_type_NK_SYMBOL_NONE, nk_text_alignment_NK_TEXT_LEFT, nk_user_font, nk_vec2, nk_widget,
-    nk_widget_disable_begin, nk_widget_disable_end, nk_widget_layout_states,
-    nk_widget_layout_states_NK_WIDGET_INVALID, nk_widget_layout_states_NK_WIDGET_VALID,
-    nk_window_find, nk_window_flags_NK_WINDOW_HIDDEN, nk_window_flags_NK_WINDOW_ROM,
-    nk_window_get_canvas, nk_group_scrolled_begin, nk_edit_types_NK_EDIT_FIELD,
-    nk_command_buffer,
+    nk_combo_end, nk_command_buffer, nk_draw_image, nk_draw_text, nk_edit_string_zero_terminated,
+    nk_edit_types_NK_EDIT_FIELD, nk_fill_rect, nk_fill_rect_multi_color, nk_filter_default,
+    nk_group_end, nk_group_scrolled_begin, nk_hsva_colorfv, nk_input,
+    nk_input_has_mouse_click_down_in_rect, nk_input_is_mouse_hovering_rect, nk_input_mouse_clicked,
+    nk_layout_format_NK_STATIC, nk_layout_space_begin, nk_layout_space_end, nk_layout_space_push,
+    nk_push_scissor, nk_rect, nk_scroll, nk_selectable_label, nk_stroke_circle, nk_stroke_line,
+    nk_stroke_rect, nk_style_item_color, nk_style_item_hide, nk_symbol_type_NK_SYMBOL_NONE,
+    nk_text_alignment_NK_TEXT_LEFT, nk_user_font, nk_vec2, nk_widget, nk_widget_disable_begin,
+    nk_widget_disable_end, nk_widget_layout_states, nk_widget_layout_states_NK_WIDGET_INVALID,
+    nk_widget_layout_states_NK_WIDGET_VALID, nk_window_find, nk_window_flags_NK_WINDOW_HIDDEN,
+    nk_window_flags_NK_WINDOW_ROM, nk_window_get_canvas,
 };
 
 use crate::{
@@ -306,8 +305,7 @@ impl Nuklear {
             let win = (*ctx).current;
             let rom = (*win).flags & nk_window_flags_NK_WINDOW_ROM != 0
                 || (*(*win).layout).flags & nk_window_flags_NK_WINDOW_ROM != 0;
-            (slot.state == nk_widget_layout_states_NK_WIDGET_VALID && !rom)
-                .then(|| &(*ctx).input)
+            (slot.state == nk_widget_layout_states_NK_WIDGET_VALID && !rom).then(|| &(*ctx).input)
         }
     }
 

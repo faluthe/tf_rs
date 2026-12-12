@@ -23,7 +23,15 @@ impl Nuklear {
             self.icon_in(Icon::Check, b, p.bg);
         } else {
             self.fill_at(b, 2.0, p.widget);
-            self.stroke_at(b, 2.0, if hovered { p.text_dim } else { p.control_border() });
+            self.stroke_at(
+                b,
+                2.0,
+                if hovered {
+                    p.text_dim
+                } else {
+                    p.control_border()
+                },
+            );
         }
     }
 
@@ -88,22 +96,14 @@ impl Nuklear {
         let cx = (x0 + t * travel).round();
         let track = nr(s.b.x, (s.b.y + (s.b.h - 4.0) / 2.0).round(), s.b.w, 4.0);
         self.fill_at(track, 2.0, p.widget);
-        self.fill_at(
-            nr(track.x, track.y, cx - track.x, track.h),
-            2.0,
-            p.accent,
-        );
+        self.fill_at(nr(track.x, track.y, cx - track.x, track.h), 2.0, p.accent);
         let thumb_y = (s.b.y + (s.b.h - THUMB) / 2.0).round();
         let thumb_c = if self.held(&s, s.b) || self.hovered(&s) {
             p.accent_hover
         } else {
             p.accent
         };
-        self.fill_at(
-            nr(cx - THUMB / 2.0, thumb_y, THUMB, THUMB),
-            2.0,
-            thumb_c,
-        );
+        self.fill_at(nr(cx - THUMB / 2.0, thumb_y, THUMB, THUMB), 2.0, thumb_c);
         *value != old
     }
 
@@ -125,7 +125,11 @@ impl Nuklear {
             Icon::Chevron,
             chev_x,
             b.y + (b.h - chev) / 2.0,
-            if hovered || open { p.accent } else { p.text_dim },
+            if hovered || open {
+                p.accent
+            } else {
+                p.text_dim
+            },
         );
         let label = nr(b.x + 6.0, b.y, chev_x - 5.0 - (b.x + 6.0), b.h);
         self.text_at(label, text, TextFont::Small, text_c, Align::Left);
@@ -201,8 +205,12 @@ impl Nuklear {
                 for (i, item) in items.iter().enumerate() {
                     let mut on = (*selected == i) as i32;
                     let label = CString::new(*item).unwrap_or_default();
-                    if nk_selectable_label(ctx, label.as_ptr(), nk_text_alignment_NK_TEXT_LEFT, &mut on)
-                        != 0
+                    if nk_selectable_label(
+                        ctx,
+                        label.as_ptr(),
+                        nk_text_alignment_NK_TEXT_LEFT,
+                        &mut on,
+                    ) != 0
                     {
                         *selected = i;
                         nuklear_sys::nk_combo_close(ctx);
@@ -292,7 +300,8 @@ impl Nuklear {
 
     /// Width of a key button showing `text`
     pub fn keybind_width(&self, text: &str) -> f32 {
-        let w = 6.0 + Icon::Keyboard.size() as f32 + 4.0 + self.text_width(text, TextFont::Small) + 6.0;
+        let w =
+            6.0 + Icon::Keyboard.size() as f32 + 4.0 + self.text_width(text, TextFont::Small) + 6.0;
         w.max(KEY_MIN_W).ceil()
     }
 
@@ -376,7 +385,11 @@ impl Nuklear {
             p.control_border()
         };
         self.stroke_at(s.b, 2.0, border);
-        let fg = if count > 0 || hovered { p.text } else { p.text_dim };
+        let fg = if count > 0 || hovered {
+            p.text
+        } else {
+            p.text_dim
+        };
         let icon = Icon::Layers.size() as f32;
         self.icon_at(Icon::Layers, s.b.x + 5.0, s.b.y + (s.b.h - icon) / 2.0, fg);
         if count > 0 {
@@ -422,7 +435,11 @@ impl Nuklear {
             Icon::Chevron,
             x,
             b.y + (b.h - chev) / 2.0,
-            if hovered || open { p.accent } else { p.text_dim },
+            if hovered || open {
+                p.accent
+            } else {
+                p.text_dim
+            },
         );
         const SQ: f32 = 10.0;
         for c in colors.iter().take(4).rev() {
@@ -492,7 +509,11 @@ impl Nuklear {
             return false;
         };
         let p = self.pal();
-        let c = if self.hovered(&s) { p.accent } else { p.text_dim };
+        let c = if self.hovered(&s) {
+            p.accent
+        } else {
+            p.text_dim
+        };
         self.icon_in(icon, s.b, c);
         self.clicked(&s)
     }
@@ -507,7 +528,11 @@ impl Nuklear {
             let s = &mut (*ctx).style;
             let saved = s.edit;
             let e = &mut s.edit;
-            let bg = if bare { nk_style_item_hide() } else { nk_style_item_color(p.widget.into()) };
+            let bg = if bare {
+                nk_style_item_hide()
+            } else {
+                nk_style_item_color(p.widget.into())
+            };
             e.normal = bg;
             e.hover = bg;
             e.active = bg;
@@ -575,7 +600,11 @@ impl Nuklear {
             self.fill_at(s.b, 0.0, p.widget);
             self.fill_at(nr(s.b.x, s.b.y, 2.0, s.b.h), 0.0, p.accent);
         }
-        let fg = if active || hovered { p.text } else { p.text_dim };
+        let fg = if active || hovered {
+            p.text
+        } else {
+            p.text_dim
+        };
         let size = icon.size() as f32;
         self.icon_at(icon, s.b.x + 14.0, s.b.y + (s.b.h - size) / 2.0, fg);
         let x = s.b.x + 14.0 + size + 10.0;
@@ -605,7 +634,11 @@ impl Nuklear {
         if active {
             self.fill_at(nr(s.b.x, s.b.y + s.b.h - 2.0, s.b.w, 2.0), 0.0, p.accent);
         }
-        let fg = if active || hovered { p.text } else { p.text_dim };
+        let fg = if active || hovered {
+            p.text
+        } else {
+            p.text_dim
+        };
         self.text_at(s.b, label, TextFont::Body, fg, Align::Center);
         self.clicked(&s)
     }
@@ -624,7 +657,11 @@ impl Nuklear {
         } else if hovered {
             self.fill_at(s.b, 2.0, p.widget.fade(0.5));
         }
-        let fg = if selected || hovered { p.text } else { p.text_dim };
+        let fg = if selected || hovered {
+            p.text
+        } else {
+            p.text_dim
+        };
         let inner = nr(s.b.x + 8.0, s.b.y, s.b.w - 16.0, s.b.h);
         self.text_at(inner, label, TextFont::Body, fg, Align::Left);
         self.clicked(&s)
@@ -637,7 +674,12 @@ impl Nuklear {
     pub fn card(&self, r: Rect, title: &str, master: Option<&mut bool>, refresh: bool) -> bool {
         let p = self.pal();
         self.draw_rect(r, 4.0, Some(p.card_bg()), Some(p.card_border()));
-        let header = Rect::new(r.x + CARD_PAD_X, r.y + 1.0, r.w - 2.0 * CARD_PAD_X, CARD_HEADER);
+        let header = Rect::new(
+            r.x + CARD_PAD_X,
+            r.y + 1.0,
+            r.w - 2.0 * CARD_PAD_X,
+            CARD_HEADER,
+        );
         self.draw_rect(
             Rect::new(r.x + 1.0, r.y + 1.0 + CARD_HEADER, r.w - 2.0, 1.0),
             0.0,
@@ -723,15 +765,30 @@ impl Nuklear {
             for i in 0..6 {
                 let (a, b): (Color, Color) = (Color::hex(HUES[i]), Color::hex(HUES[i + 1]));
                 let x0 = (s.b.x + i as f32 * seg).floor();
-                let x1 = if i == 5 { s.b.x + s.b.w } else { (s.b.x + (i + 1) as f32 * seg).floor() + 1.0 };
+                let x1 = if i == 5 {
+                    s.b.x + s.b.w
+                } else {
+                    (s.b.x + (i + 1) as f32 * seg).floor() + 1.0
+                };
                 let rr = nr(x0, s.b.y, x1 - x0, s.b.h);
                 unsafe {
-                    nk_fill_rect_multi_color(self.canvas(), rr, a.into(), b.into(), b.into(), a.into());
+                    nk_fill_rect_multi_color(
+                        self.canvas(),
+                        rr,
+                        a.into(),
+                        b.into(),
+                        b.into(),
+                        a.into(),
+                    );
                 }
             }
             let x = (s.b.x + hsva[0] * s.b.w).round();
             let mark = nr(x - 2.0, s.b.y - 2.0, 4.0, s.b.h + 4.0);
-            self.fill_at(nr(mark.x - 1.0, mark.y - 1.0, mark.w + 2.0, mark.h + 2.0), 1.0, Color::rgba(0, 0, 0, 150));
+            self.fill_at(
+                nr(mark.x - 1.0, mark.y - 1.0, mark.w + 2.0, mark.h + 2.0),
+                1.0,
+                Color::rgba(0, 0, 0, 150),
+            );
             self.fill_at(mark, 1.0, Color::WHITE);
         }
 

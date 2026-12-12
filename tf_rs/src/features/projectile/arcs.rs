@@ -138,12 +138,7 @@ impl ArcTable {
 
     /// A table built before if nothing changed since, building one every command is too slow.
     /// Enough are kept for every speed a charging launcher's grid goes through.
-    fn cached(
-        info: &ProjectileInfo,
-        speed: f32,
-        view_pitch: f32,
-        max_time: f32,
-    ) -> Arc<Self> {
+    fn cached(info: &ProjectileInfo, speed: f32, view_pitch: f32, max_time: f32) -> Arc<Self> {
         const KEPT: usize = 40;
         type Key = [u32; 12];
         static TABLES: Mutex<Vec<(Key, Arc<ArcTable>)>> = Mutex::new(Vec::new());

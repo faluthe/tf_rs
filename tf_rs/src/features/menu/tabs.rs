@@ -132,7 +132,8 @@ fn aimbot() -> Tab {
                             .options_dyn(category_options)
                             .on_change(|c| {
                                 let a = &mut c.aimbot;
-                                if a.ignore_category > 0 && a.ignore_category == a.priority_category {
+                                if a.ignore_category > 0 && a.ignore_category == a.priority_category
+                                {
                                     a.priority_category = 0;
                                 }
                             }),
@@ -140,7 +141,9 @@ fn aimbot() -> Tab {
                             .options_dyn(category_options)
                             .on_change(|c| {
                                 let a = &mut c.aimbot;
-                                if a.priority_category > 0 && a.ignore_category == a.priority_category {
+                                if a.priority_category > 0
+                                    && a.ignore_category == a.priority_category
+                                {
                                     a.ignore_category = 0;
                                 }
                             }),
@@ -256,7 +259,11 @@ fn aimbot() -> Tab {
                     "Prediction visuals",
                     vec![
                         swatch("Shot path", get!(aimbot.shot_path_color)),
-                        select("Shot marker", get!(aimbot.shot_marker), &["Cube", "Player box"]),
+                        select(
+                            "Shot marker",
+                            get!(aimbot.shot_marker),
+                            &["Cube", "Player box"],
+                        ),
                         swatch("Target path", get!(aimbot.target_path_color)),
                         toggle_color(
                             "View path",
@@ -270,8 +277,12 @@ fn aimbot() -> Tab {
                             get!(aimbot.draw_aim_point),
                             get!(aimbot.aim_point_color),
                         ),
-                        select("Marker", get!(aimbot.aim_point_marker), &["Cube", "Crosshair"])
-                            .dep(test!(aimbot.draw_aim_point)),
+                        select(
+                            "Marker",
+                            get!(aimbot.aim_point_marker),
+                            &["Cube", "Crosshair"],
+                        )
+                        .dep(test!(aimbot.draw_aim_point)),
                     ],
                 )
                 .master(get!(aimbot.draw_prediction))
@@ -368,11 +379,7 @@ fn visuals() -> Tab {
                         multi(
                             "Ammo packs",
                             vec![
-                                item_color(
-                                    "Name",
-                                    get!(esp.ammo.names),
-                                    get!(esp.ammo.name_color),
-                                ),
+                                item_color("Name", get!(esp.ammo.names), get!(esp.ammo.name_color)),
                                 item_color(
                                     "Respawn timer",
                                     get!(esp.ammo.timer),
@@ -561,7 +568,11 @@ fn visuals() -> Tab {
                             get!(esp.glow.health.enabled),
                             get!(esp.glow.health.color),
                         ),
-                        glow_row("Ammo", get!(esp.glow.ammo.enabled), get!(esp.glow.ammo.color)),
+                        glow_row(
+                            "Ammo",
+                            get!(esp.glow.ammo.enabled),
+                            get!(esp.glow.ammo.color),
+                        ),
                     ],
                 ),
                 Card::new(
@@ -643,10 +654,26 @@ fn players() -> Tab {
             vec![Card::new(
                 "Categories",
                 vec![
-                    custom("", |_, _| ROW_H, |nk, c, r, ui| rows::category(nk, c, r, ui, 0)),
-                    custom("", |_, _| ROW_H, |nk, c, r, ui| rows::category(nk, c, r, ui, 1)),
-                    custom("", |_, _| ROW_H, |nk, c, r, ui| rows::category(nk, c, r, ui, 2)),
-                    custom("", |_, _| ROW_H, |nk, c, r, ui| rows::category(nk, c, r, ui, 3)),
+                    custom(
+                        "",
+                        |_, _| ROW_H,
+                        |nk, c, r, ui| rows::category(nk, c, r, ui, 0),
+                    ),
+                    custom(
+                        "",
+                        |_, _| ROW_H,
+                        |nk, c, r, ui| rows::category(nk, c, r, ui, 1),
+                    ),
+                    custom(
+                        "",
+                        |_, _| ROW_H,
+                        |nk, c, r, ui| rows::category(nk, c, r, ui, 2),
+                    ),
+                    custom(
+                        "",
+                        |_, _| ROW_H,
+                        |nk, c, r, ui| rows::category(nk, c, r, ui, 3),
+                    ),
                 ],
             )],
         )],
@@ -667,15 +694,27 @@ fn misc() -> Tab {
                 "Movement",
                 vec![toggle("Bunnyhop", get!(bunnyhop))],
             )],
-            vec![Card::new(
-                "Backtrack",
-                vec![
-                    toggle("Disable interpolation", get!(backtrack.disable_interpolation)),
-                    slider("Length", get!(backtrack.length), 0, 400, 5, " ms"),
-                    slider("Fake ping", get!(backtrack.fake_ping), 0, fake_ping::MAX_MS, 10, " ms"),
-                ],
-            )
-            .master(get!(backtrack.enabled))],
+            vec![
+                Card::new(
+                    "Backtrack",
+                    vec![
+                        toggle(
+                            "Disable interpolation",
+                            get!(backtrack.disable_interpolation),
+                        ),
+                        slider("Length", get!(backtrack.length), 0, 400, 5, " ms"),
+                        slider(
+                            "Fake ping",
+                            get!(backtrack.fake_ping),
+                            0,
+                            fake_ping::MAX_MS,
+                            10,
+                            " ms",
+                        ),
+                    ],
+                )
+                .master(get!(backtrack.enabled)),
+            ],
         )],
     );
     Tab {
@@ -689,11 +728,13 @@ fn settings() -> Tab {
     let configurations = Sub::new(
         "Configurations",
         vec![Block::two(
-            vec![Card::new(
-                "Configurations",
-                vec![custom("", rows::configs_height, rows::configs)],
-            )
-            .refresh(Config::refresh_configs)],
+            vec![
+                Card::new(
+                    "Configurations",
+                    vec![custom("", rows::configs_height, rows::configs)],
+                )
+                .refresh(Config::refresh_configs),
+            ],
             vec![Card::new(
                 "New configuration",
                 vec![custom("", |_, _| ROW_H, rows::new_config)],

@@ -110,7 +110,9 @@ pub enum Kind {
         changed: Option<fn(&mut Config)>,
     },
     /// A color without a checkbox
-    Swatch { color: Get<Color> },
+    Swatch {
+        color: Get<Color>,
+    },
     Multi(Multi),
     /// Column headers over rows of two multi-check dropdowns
     Grid {
@@ -124,7 +126,9 @@ pub enum Kind {
         first_person: bool,
     },
     /// Colors the aimbot target is drawn in
-    ChamsTarget { target: Get<ChamsTargetConfig> },
+    ChamsTarget {
+        target: Get<ChamsTargetConfig>,
+    },
     /// Drawn by its own code
     Custom(Custom),
 }

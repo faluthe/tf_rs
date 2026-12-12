@@ -175,7 +175,8 @@ pub fn draw(nk: &Nuklear, config: &mut Config, container: Rect, ui: &mut Ui) {
         match &kind {
             PopupKind::Color { target, title } => {
                 let h = 2.0 * POPUP_PAD + TITLE_H + 8.0 + COLOR_EDITOR_H;
-                if let Some(c) = nk.popup_begin(&name, anchor, COLOR_W, h, PopupAlign::Right, container)
+                if let Some(c) =
+                    nk.popup_begin(&name, anchor, COLOR_W, h, PopupAlign::Right, container)
                 {
                     color_popup(nk, c, target, title, config);
                 }
@@ -211,7 +212,13 @@ fn color_popup(nk: &Nuklear, c: Rect, target: &ColorTarget, title: &str, config:
     let p = super::palette(nk);
     let (color, on) = target.get(config);
     let mut head = Strip::new(Rect::new(c.x, c.y, c.w, TITLE_H));
-    nk.text(head.right(60.0), &color.hex_string(), TextFont::Small, p.text_dim, Align::Right);
+    nk.text(
+        head.right(60.0),
+        &color.hex_string(),
+        TextFont::Small,
+        p.text_dim,
+        Align::Right,
+    );
     if let Some(on) = on {
         nk.check_box(head.left(CHECK), on);
     }
@@ -230,15 +237,32 @@ fn multi_popup(
     ui: &mut Ui,
 ) {
     let p = super::palette(nk);
-    nk.text(Rect::new(c.x, c.y, c.w, TITLE_H), title, TextFont::Small, p.text, Align::Left);
+    nk.text(
+        Rect::new(c.x, c.y, c.w, TITLE_H),
+        title,
+        TextFont::Small,
+        p.text,
+        Align::Left,
+    );
     for (i, item) in items.iter().enumerate() {
-        let r = Rect::new(c.x, c.y + TITLE_H + 6.0 + i as f32 * (ROW_H + 1.0), c.w, ROW_H);
+        let r = Rect::new(
+            c.x,
+            c.y + TITLE_H + 6.0 + i as f32 * (ROW_H + 1.0),
+            c.w,
+            ROW_H,
+        );
         let mut s = Strip::new(r);
         let on = *(item.on)(config);
         let team = item.team.is_some_and(|t| t(config));
         if on && let Some(color) = item.color {
             if team {
-                nk.text(s.right(30.0), "Team", TextFont::Small, p.text_dim, Align::Right);
+                nk.text(
+                    s.right(30.0),
+                    "Team",
+                    TextFont::Small,
+                    p.text_dim,
+                    Align::Right,
+                );
             } else {
                 let target = ColorTarget::Field(color);
                 let title = format!("{title} {}", item.label.to_lowercase());
@@ -261,7 +285,13 @@ fn layers_popup(
     ui: &mut Ui,
 ) {
     let p = super::palette(nk);
-    nk.text(Rect::new(c.x, c.y, c.w, TITLE_H), title, TextFont::Small, p.text, Align::Left);
+    nk.text(
+        Rect::new(c.x, c.y, c.w, TITLE_H),
+        title,
+        TextFont::Small,
+        p.text,
+        Align::Left,
+    );
     // Overlays can't be the model's own materials, "None" takes that place
     let order: Vec<usize> = material_order()
         .into_iter()
@@ -286,7 +316,11 @@ fn layers_popup(
         };
         let enabled = overlay.enabled;
 
-        let passes: &[bool] = if first_person { &[false] } else { &[false, true] };
+        let passes: &[bool] = if first_person {
+            &[false]
+        } else {
+            &[false, true]
+        };
         if enabled {
             let mut rects: Vec<Rect> = passes.iter().map(|_| s.right(SWATCH_W)).collect();
             rects.reverse();
@@ -332,6 +366,12 @@ fn layers_popup(
                 overlay.enabled = true;
             }
         }
-        nk.text(s.rest(), &format!("Overlay {layer}"), TextFont::Small, p.text, Align::Left);
+        nk.text(
+            s.rest(),
+            &format!("Overlay {layer}"),
+            TextFont::Small,
+            p.text,
+            Align::Left,
+        );
     }
 }

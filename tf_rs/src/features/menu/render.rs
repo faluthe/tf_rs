@@ -1,9 +1,6 @@
 //! Draws cards and rows from the menu's description.
 
-use nuklear::{
-    Align, Nuklear, Rect, Strip, TextFont,
-    kit::metrics::*,
-};
+use nuklear::{Align, Nuklear, Rect, Strip, TextFont, kit::metrics::*};
 
 use super::{
     Ui,
@@ -144,7 +141,13 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
             };
             let v = value(config);
             let text = format!("{v}{unit}");
-            nk.text(s.right(VALUE_W), &text, TextFont::Small, p.text_dim, Align::Right);
+            nk.text(
+                s.right(VALUE_W),
+                &text,
+                TextFont::Small,
+                p.text_dim,
+                Align::Right,
+            );
             nk.slider(s.right(SLIDER_W), v, *min, max.max(*min), *step);
             nk.text(s.rest(), &label, TextFont::Body, p.text, Align::Left);
         }
@@ -212,7 +215,11 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
                 ui.popups.anchor(id, nk.last_bounds());
             }
             if !chams::is_original(g.material) {
-                let passes: &[bool] = if *first_person { &[false] } else { &[false, true] };
+                let passes: &[bool] = if *first_person {
+                    &[false]
+                } else {
+                    &[false, true]
+                };
                 let mut rects: Vec<Rect> = passes.iter().map(|_| s.right(SWATCH_W)).collect();
                 rects.reverse();
                 for (rr, occluded) in rects.into_iter().zip(passes) {
@@ -221,7 +228,8 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
                         layer: 0,
                         occluded: *occluded,
                     };
-                    let title = format!("{label} {}", if *occluded { "occluded" } else { "visible" });
+                    let title =
+                        format!("{label} {}", if *occluded { "occluded" } else { "visible" });
                     color_swatch(nk, rr, target, &title, 0, config, ui);
                 }
             }

@@ -18,7 +18,9 @@ impl Nuklear {
             PopupAlign::Right => anchor.x + anchor.w - w,
             PopupAlign::Left => anchor.x,
         };
-        x = x.min(container.x + container.w - w - 8.0).max(container.x + 8.0);
+        x = x
+            .min(container.x + container.w - w - 8.0)
+            .max(container.x + 8.0);
         let mut y = anchor.y + anchor.h + 4.0;
         if y + h > container.y + container.h - 8.0 {
             y = anchor.y - h - 4.0;
@@ -37,12 +39,7 @@ impl Nuklear {
             nuklear_sys::nk_style_push_vec2(ctx, &mut s.spacing, nk_vec2(0.0, 0.0));
             nuklear_sys::nk_style_push_float(ctx, &mut s.border, 0.0);
         }
-        let open = self.begin_bg(
-            name,
-            PanelFlags::NO_SCROLLBAR,
-            window,
-            Color::TRANSPARENT,
-        );
+        let open = self.begin_bg(name, PanelFlags::NO_SCROLLBAR, window, Color::TRANSPARENT);
         if !open {
             return None;
         }
@@ -52,7 +49,12 @@ impl Nuklear {
         // Soft shadow, offset down
         for i in 0..6 {
             let grow = 2.0 + i as f32 * 2.0;
-            let sh = Rect::new(b.x - grow + 2.0, b.y - grow + 6.0, b.w + 2.0 * grow - 4.0, b.h + 2.0 * grow - 6.0);
+            let sh = Rect::new(
+                b.x - grow + 2.0,
+                b.y - grow + 6.0,
+                b.w + 2.0 * grow - 4.0,
+                b.h + 2.0 * grow - 6.0,
+            );
             self.draw_rect(sh, 4.0 + grow, Some(Color::rgba(0, 0, 0, 22)), None);
         }
         self.draw_rect(b, 4.0, Some(p.popup_bg()), Some(p.popup_border()));
@@ -100,7 +102,9 @@ impl Nuklear {
                 return true;
             }
             let popup = (*win).popup.win;
-            !popup.is_null() && (*win).popup.active != 0 && Rect::from((*popup).bounds).contains(x, y)
+            !popup.is_null()
+                && (*win).popup.active != 0
+                && Rect::from((*popup).bounds).contains(x, y)
         }
     }
 
@@ -157,7 +161,11 @@ impl Nuklear {
         };
         let p = self.pal();
         let held = self.held(&s, s.b);
-        let c = if held || self.hovered(&s) { p.text_dim } else { p.border };
+        let c = if held || self.hovered(&s) {
+            p.text_dim
+        } else {
+            p.border
+        };
         let b = s.b;
         unsafe {
             nuklear_sys::nk_fill_triangle(
@@ -198,17 +206,37 @@ impl Nuklear {
         let p = self.pal();
         unsafe {
             let st = &mut (*ctx).style;
-            nuklear_sys::nk_style_push_vec2(ctx, &mut st.window.group_padding, nk_vec2(padding, padding));
+            nuklear_sys::nk_style_push_vec2(
+                ctx,
+                &mut st.window.group_padding,
+                nk_vec2(padding, padding),
+            );
             nuklear_sys::nk_style_push_vec2(ctx, &mut st.window.scrollbar_size, nk_vec2(8.0, 8.0));
             nuklear_sys::nk_style_push_float(ctx, &mut st.window.group_border, 0.0);
-            nuklear_sys::nk_style_push_style_item(ctx, &mut st.window.fixed_background, nk_style_item_hide());
+            nuklear_sys::nk_style_push_style_item(
+                ctx,
+                &mut st.window.fixed_background,
+                nk_style_item_hide(),
+            );
             let sc = &mut st.scrollv;
             nuklear_sys::nk_style_push_style_item(ctx, &mut sc.normal, nk_style_item_hide());
             nuklear_sys::nk_style_push_style_item(ctx, &mut sc.hover, nk_style_item_hide());
             nuklear_sys::nk_style_push_style_item(ctx, &mut sc.active, nk_style_item_hide());
-            nuklear_sys::nk_style_push_style_item(ctx, &mut sc.cursor_normal, nk_style_item_color(p.border.into()));
-            nuklear_sys::nk_style_push_style_item(ctx, &mut sc.cursor_hover, nk_style_item_color(p.text_dim.into()));
-            nuklear_sys::nk_style_push_style_item(ctx, &mut sc.cursor_active, nk_style_item_color(p.text_dim.into()));
+            nuklear_sys::nk_style_push_style_item(
+                ctx,
+                &mut sc.cursor_normal,
+                nk_style_item_color(p.border.into()),
+            );
+            nuklear_sys::nk_style_push_style_item(
+                ctx,
+                &mut sc.cursor_hover,
+                nk_style_item_color(p.text_dim.into()),
+            );
+            nuklear_sys::nk_style_push_style_item(
+                ctx,
+                &mut sc.cursor_active,
+                nk_style_item_color(p.text_dim.into()),
+            );
             nuklear_sys::nk_style_push_float(ctx, &mut sc.rounding_cursor, 4.0);
             let name = CString::new(name).unwrap_or_default();
             let open = nk_group_scrolled_begin(

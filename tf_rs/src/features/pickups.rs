@@ -158,8 +158,14 @@ pub fn draw(surface: &Surface, config: &Config) {
         let font = esp::esp_font(surface);
         let gap = surface.get_text_size(font, " ").0;
         let name_w = name.map_or(0, |n| surface.get_text_size(font, n).0);
-        let timer_w = timer.as_deref().map_or(0, |t| surface.get_text_size(font, t).0);
-        let both = if name.is_some() && timer.is_some() { gap } else { 0 };
+        let timer_w = timer
+            .as_deref()
+            .map_or(0, |t| surface.get_text_size(font, t).0);
+        let both = if name.is_some() && timer.is_some() {
+            gap
+        } else {
+            0
+        };
         let x = at.x - (name_w + both + timer_w) as f32 / 2.0;
         if x < 0.0 || at.y < 0.0 {
             continue;

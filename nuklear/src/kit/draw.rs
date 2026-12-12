@@ -109,7 +109,14 @@ impl Nuklear {
     }
 
     /// Text with `spacing` extra pixels after each character, vertically centered in `r`
-    pub(super) fn spaced_text_at(&self, r: nk_rect, text: &str, font: TextFont, c: Color, spacing: f32) {
+    pub(super) fn spaced_text_at(
+        &self,
+        r: nk_rect,
+        text: &str,
+        font: TextFont,
+        c: Color,
+        spacing: f32,
+    ) {
         let h = self.font_h(font);
         let y = (r.y + (r.h - h) / 2.0).round();
         let c = c.fade(self.opacity());

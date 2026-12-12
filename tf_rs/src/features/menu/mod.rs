@@ -14,8 +14,7 @@ use std::{
 };
 
 use nuklear::{
-    Align, Color, Icon, Nuklear, Palette, Rect, Scroll, TextFont,
-    flags::PanelFlags,
+    Align, Color, Icon, Nuklear, Palette, Rect, Scroll, TextFont, flags::PanelFlags,
     kit::metrics::*,
 };
 
@@ -71,7 +70,11 @@ impl Default for Ui {
 
 impl Ui {
     fn query(&self) -> String {
-        let end = self.search.iter().position(|&c| c == 0).unwrap_or(SEARCH_LEN);
+        let end = self
+            .search
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(SEARCH_LEN);
         str::from_utf8(&self.search[..end])
             .unwrap_or("")
             .trim()
@@ -242,9 +245,24 @@ pub fn draw(nk: &Nuklear) {
 fn title_bar(nk: &Nuklear, ui: &mut Ui, config: &Config, p: &Palette, bounds: Rect) {
     let w = bounds.w;
     // Square bottom corners under rounded top ones
-    nk.draw_rect(Rect::new(1.0, 1.0, w - 2.0, TITLE_H - 1.0), 3.0, Some(p.panel), None);
-    nk.draw_rect(Rect::new(1.0, 10.0, w - 2.0, TITLE_H - 10.0), 0.0, Some(p.panel), None);
-    nk.draw_rect(Rect::new(1.0, TITLE_H - 1.0, w - 2.0, 1.0), 0.0, Some(p.border), None);
+    nk.draw_rect(
+        Rect::new(1.0, 1.0, w - 2.0, TITLE_H - 1.0),
+        3.0,
+        Some(p.panel),
+        None,
+    );
+    nk.draw_rect(
+        Rect::new(1.0, 10.0, w - 2.0, TITLE_H - 10.0),
+        0.0,
+        Some(p.panel),
+        None,
+    );
+    nk.draw_rect(
+        Rect::new(1.0, TITLE_H - 1.0, w - 2.0, 1.0),
+        0.0,
+        Some(p.border),
+        None,
+    );
     nk.spaced_text(
         Rect::new(14.0, 0.0, 80.0, TITLE_H),
         "TF_RS",
@@ -253,9 +271,18 @@ fn title_bar(nk: &Nuklear, ui: &mut Ui, config: &Config, p: &Palette, bounds: Re
         1.4,
     );
 
-    let field = Rect::new(w - 10.0 - SEARCH_W, (TITLE_H - SEARCH_H) / 2.0, SEARCH_W, SEARCH_H);
+    let field = Rect::new(
+        w - 10.0 - SEARCH_W,
+        (TITLE_H - SEARCH_H) / 2.0,
+        SEARCH_W,
+        SEARCH_H,
+    );
     nk.draw_rect(field, 3.0, Some(p.widget), Some(p.border));
-    nk.icon(Rect::new(field.x + 8.0, field.y, 13.0, SEARCH_H), Icon::Search, p.text_dim);
+    nk.icon(
+        Rect::new(field.x + 8.0, field.y, 13.0, SEARCH_H),
+        Icon::Search,
+        p.text_dim,
+    );
     let searching = ui.search[0] != 0;
     let mut text_w = SEARCH_W - 27.0 - 8.0;
     if searching {
@@ -297,9 +324,24 @@ fn sidebar(nk: &Nuklear, ui: &mut Ui, tabs: &[Tab], p: &Palette, h: f32) {
     let side = Rect::new(1.0, TITLE_H, NAV_W - 1.0, h - TITLE_H - 1.0);
     // Rounded only at the bottom left
     nk.draw_rect(side, 3.0, Some(p.panel), None);
-    nk.draw_rect(Rect::new(side.x, side.y, side.w, 10.0), 0.0, Some(p.panel), None);
-    nk.draw_rect(Rect::new(side.x + side.w - 10.0, side.y, 10.0, side.h), 0.0, Some(p.panel), None);
-    nk.draw_rect(Rect::new(NAV_W, TITLE_H, 1.0, side.h), 0.0, Some(p.border), None);
+    nk.draw_rect(
+        Rect::new(side.x, side.y, side.w, 10.0),
+        0.0,
+        Some(p.panel),
+        None,
+    );
+    nk.draw_rect(
+        Rect::new(side.x + side.w - 10.0, side.y, 10.0, side.h),
+        0.0,
+        Some(p.panel),
+        None,
+    );
+    nk.draw_rect(
+        Rect::new(NAV_W, TITLE_H, 1.0, side.h),
+        0.0,
+        Some(p.border),
+        None,
+    );
 
     let searching = ui.search[0] != 0;
     let last = tabs.len() - 1;
@@ -405,7 +447,16 @@ fn body_view(
             let mut cy = y;
             for (card, ch) in col.iter().zip(hs) {
                 let r = Rect::new(x, cy, *cw, *ch);
-                render::draw_card(nk, card.card, &card.rows, &card.title, r, config, card.gate, ui);
+                render::draw_card(
+                    nk,
+                    card.card,
+                    &card.rows,
+                    &card.title,
+                    r,
+                    config,
+                    card.gate,
+                    ui,
+                );
                 cy += ch + GAP;
             }
             x += cw + GAP;

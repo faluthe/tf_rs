@@ -139,7 +139,8 @@ pub fn players_height(_: &Config, _: f32) -> f32 {
     };
     let heads = teams.len();
     let players: usize = teams.iter().map(|t| t.players.len()).sum();
-    heads as f32 * TEAM_HEAD_H + players as f32 * ROW_H
+    heads as f32 * TEAM_HEAD_H
+        + players as f32 * ROW_H
         + (heads + players).saturating_sub(1) as f32 * ROW_GAP
 }
 
@@ -207,7 +208,15 @@ pub fn category(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui, i: usiz
     });
     let mut s = Strip::new(r);
     let title = format!("{} color", buf_str(&names[i]));
-    color_swatch(nk, s.right(SWATCH_W), ColorTarget::Field(color), &title, 0, config, ui);
+    color_swatch(
+        nk,
+        s.right(SWATCH_W),
+        ColorTarget::Field(color),
+        &title,
+        0,
+        config,
+        ui,
+    );
     if let Some(bufs) = &mut ui.rows.categories
         && nk.edit(s.rest(), &mut bufs[i], false)
     {
@@ -224,7 +233,12 @@ pub fn configs(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui) {
     let list = Config::list_configs().clone();
     let save_w = nk.text_width("Save", TextFont::Small) + 20.0;
     for (i, name) in list.iter().enumerate() {
-        let row = Rect::new(r.x, r.y + i as f32 * (LIST_ROW_H + ROW_GAP), r.w, LIST_ROW_H);
+        let row = Rect::new(
+            r.x,
+            r.y + i as f32 * (LIST_ROW_H + ROW_GAP),
+            r.w,
+            LIST_ROW_H,
+        );
         let mut s = Strip::new(row);
         let selected = ui.rows.current == *name;
         if selected && nk.button(s.right(save_w).mid_h(FIELD_H), "Save", false) {
@@ -306,10 +320,7 @@ pub fn log_view(nk: &Nuklear, _: &mut Config, r: Rect, ui: &mut Ui) {
             .iter()
             .filter(|(l, _)| *l <= level)
             .count() as u32;
-        rows.log_scroll.y = rows
-            .log_scroll
-            .y
-            .saturating_add(new * LOG_LINE_H as u32);
+        rows.log_scroll.y = rows.log_scroll.y.saturating_add(new * LOG_LINE_H as u32);
         rows.log_lines = lines;
         rows.log_seen = total;
     }
