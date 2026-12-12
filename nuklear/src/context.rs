@@ -79,6 +79,9 @@ pub(crate) struct Context {
 unsafe impl Sync for Context {}
 unsafe impl Send for Context {}
 
+/// Characters baked into the fonts: Latin-1, and punctuation such as › and curly quotes
+static GLYPH_RANGES: [nuklear_sys::nk_rune; 5] = [0x0020, 0x00ff, 0x2010, 0x205e, 0];
+
 impl Context {
     pub(crate) fn get_or_init(window: *mut SDL_Window) -> &'static Context {
         CONTEXT.get_or_init(|| unsafe {
@@ -97,12 +100,14 @@ impl Context {
             // The atlas only reads the TTF data while baking in stash_end, and the slices are
             // static, so handing out a mut pointer to them is fine
             let add = |data: &'static [u8], size: f32| {
+                let mut config = nuklear_sys::nk_font_config(size);
+                config.range = GLYPH_RANGES.as_ptr();
                 nk_font_atlas_add_from_memory(
                     atlas,
                     data.as_ptr() as *mut _,
                     data.len() as _,
                     size,
-                    std::ptr::null(),
+                    &config,
                 )
             };
             // First font added becomes the default

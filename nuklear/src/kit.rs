@@ -295,6 +295,11 @@ impl Nuklear {
         }
     }
 
+    /// Put the next nuklear widget or group, e.g. a scroll group, at `r`
+    pub fn place(&self, r: Rect) {
+        unsafe { nk_layout_space_push(self.context.nk_ctx, r.into()) }
+    }
+
     /// Screen bounds of the last widget placed, e.g. to keep a popup under its opener
     pub fn last_bounds(&self) -> Rect {
         LAST.get()
@@ -325,11 +330,24 @@ impl Nuklear {
         })
     }
 
-    /// Left button held after being pressed inside `r`
+    /// Left button held after being pressed inside `r`, wherever the mouse is now. Nuklear
+    /// marks a widget read only while the mouse is off it, which a drag doesn't care about.
     fn held(&self, slot: &Slot, r: nk_rect) -> bool {
-        self.input(slot).is_some_and(|i| unsafe {
-            nk_input_has_mouse_click_down_in_rect(i, nk_buttons_NK_BUTTON_LEFT, r, 1) != 0
-        })
+        let ctx = self.context.nk_ctx;
+        unsafe {
+            let win = (*ctx).current;
+            let rom = (*win).flags & nk_window_flags_NK_WINDOW_ROM != 0
+                || (*(*win).layout).flags & nk_window_flags_NK_WINDOW_ROM != 0;
+            let live = slot.state == nk_widget_layout_states_NK_WIDGET_VALID
+                || slot.state == nuklear_sys::nk_widget_layout_states_NK_WIDGET_ROM;
+            live && !rom
+                && nk_input_has_mouse_click_down_in_rect(
+                    &(*ctx).input,
+                    nk_buttons_NK_BUTTON_LEFT,
+                    r,
+                    1,
+                ) != 0
+        }
     }
 
     fn mouse(&self) -> (f32, f32) {
@@ -1390,6 +1408,48 @@ impl Nuklear {
             (*win).bounds.y += d.y;
             btn.clicked_pos.x += d.x;
             btn.clicked_pos.y += d.y;
+        }
+    }
+
+    /// Grip at `r` in the bottom right corner of the current window, dragging it resizes the
+    /// window down to `min_w` x `min_h`
+    pub fn resize_grip(&self, r: Rect, min_w: f32, min_h: f32) {
+        let Some(s) = self.alloc(r) else {
+            return;
+        };
+        let p = self.pal();
+        let held = self.held(&s, s.b);
+        let c = if held || self.hovered(&s) { p.text_dim } else { p.border };
+        let b = s.b;
+        unsafe {
+            nuklear_sys::nk_fill_triangle(
+                self.canvas(),
+                b.x + b.w,
+                b.y,
+                b.x + b.w,
+                b.y + b.h,
+                b.x,
+                b.y + b.h,
+                c.fade(self.opacity()).into(),
+            );
+        }
+        if !held {
+            return;
+        }
+        let ctx = self.context.nk_ctx;
+        unsafe {
+            let win = (*ctx).current;
+            let input = &mut (*ctx).input;
+            let d = input.mouse.delta;
+            let bounds = &mut (*win).bounds;
+            let w = (bounds.w + d.x).max(min_w);
+            let h = (bounds.h + d.y).max(min_h);
+            // Keep the press on the grip as it moves, like nuklear's own scaler
+            let btn = &mut input.mouse.buttons[nk_buttons_NK_BUTTON_LEFT as usize];
+            btn.clicked_pos.x += w - bounds.w;
+            btn.clicked_pos.y += h - bounds.h;
+            bounds.w = w;
+            bounds.h = h;
         }
     }
 
