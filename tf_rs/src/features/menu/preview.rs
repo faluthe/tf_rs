@@ -1,6 +1,7 @@
 use nuklear::{Color, Nuklear, Rect, flags::PanelFlags};
 
-use super::ROW;
+/// Height of a row of controls
+const ROW: f32 = 26.0;
 use crate::features::preview::{self, CLASSES, Placement, Subject};
 
 const TITLE: &str = "Preview";

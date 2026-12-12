@@ -202,14 +202,6 @@ pub fn toggle_color(label: &'static str, on: Get<bool>, color: Get<Color>) -> Ro
     }
 }
 
-/// Checkbox with a color and a dynamic label, e.g. a category
-pub fn toggle_color_dyn(label: fn(&Config) -> String, on: Get<bool>, color: Get<Color>) -> Row {
-    Row {
-        label: Label::Dyn(label),
-        ..toggle_color("", on, color)
-    }
-}
-
 pub fn toggle_key(
     label: &'static str,
     on: Get<bool>,

@@ -184,81 +184,63 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
                 }
                 ClassId::Sentry => {
                     let friendly = entity.team() == localplayer.team();
-
-                    if !friendly || config.esp.building_friendly.bool() {
-                        let color = building_color(
-                            is_target,
-                            friendly,
-                            entity.team().as_color(),
-                            config.colors.buildings.use_team_colors,
-                            &config.colors.buildings.sentry,
-                        );
-                        building_esp(
-                            &entity,
-                            "Sentry Gun",
-                            if friendly {
-                                &config.esp.building_friendly
-                            } else {
-                                &config.esp.building_enemy
-                            },
-                            surface,
-                            &color,
-                        )
+                    let cfg = if friendly {
+                        &config.esp.sentry_friendly
                     } else {
+                        &config.esp.sentry_enemy
+                    };
+                    // Enemy ones still show they're the aimbot's target
+                    if friendly && !cfg.bool() {
                         continue;
                     }
+                    let colors = building_colors(
+                        is_target,
+                        friendly,
+                        entity.team().as_color(),
+                        config.colors.buildings.use_team_colors,
+                        &config.colors.buildings.sentry,
+                    );
+                    building_esp(&entity, "Sentry Gun", cfg, surface, colors)
                 }
                 ClassId::Dispenser => {
                     let friendly = entity.team() == localplayer.team();
-
-                    if !friendly || config.esp.building_friendly.bool() {
-                        let color = building_color(
-                            is_target,
-                            friendly,
-                            entity.team().as_color(),
-                            config.colors.buildings.use_team_colors,
-                            &config.colors.buildings.dispenser,
-                        );
-                        building_esp(
-                            &entity,
-                            "Dispenser",
-                            if friendly {
-                                &config.esp.building_friendly
-                            } else {
-                                &config.esp.building_enemy
-                            },
-                            surface,
-                            &color,
-                        )
+                    let cfg = if friendly {
+                        &config.esp.dispenser_friendly
                     } else {
+                        &config.esp.dispenser_enemy
+                    };
+                    // Enemy ones still show they're the aimbot's target
+                    if friendly && !cfg.bool() {
                         continue;
                     }
+                    let colors = building_colors(
+                        is_target,
+                        friendly,
+                        entity.team().as_color(),
+                        config.colors.buildings.use_team_colors,
+                        &config.colors.buildings.dispenser,
+                    );
+                    building_esp(&entity, "Dispenser", cfg, surface, colors)
                 }
                 ClassId::Teleporter => {
                     let friendly = entity.team() == localplayer.team();
-
-                    if !friendly || config.esp.building_friendly.bool() {
-                        let color = building_color(
-                            is_target,
-                            friendly,
-                            entity.team().as_color(),
-                            config.colors.buildings.use_team_colors,
-                            &config.colors.buildings.teleporter,
-                        );
-                        building_esp(
-                            &entity,
-                            "Teleporter",
-                            if friendly {
-                                &config.esp.building_friendly
-                            } else {
-                                &config.esp.building_enemy
-                            },
-                            surface,
-                            &color,
-                        )
+                    let cfg = if friendly {
+                        &config.esp.teleporter_friendly
                     } else {
+                        &config.esp.teleporter_enemy
+                    };
+                    // Enemy ones still show they're the aimbot's target
+                    if friendly && !cfg.bool() {
                         continue;
                     }
+                    let colors = building_colors(
+                        is_target,
+                        friendly,
+                        entity.team().as_color(),
+                        config.colors.buildings.use_team_colors,
+                        &config.colors.buildings.teleporter,
+                    );
+                    building_esp(&entity, "Teleporter", cfg, surface, colors)
                 }
                 _ => continue,
             };
@@ -277,16 +259,16 @@ fn building_esp(
     name: &str,
     cfg: &EntityESPConfig,
     surface: &Surface,
-    color: &Color,
+    (box_color, name_color): (Color, Color),
 ) -> Option<BBox> {
     let bbox = helpers::get_bounding_box(entity)?;
 
     if cfg.boxes {
-        draw_box(&bbox, color, surface);
+        draw_box(&bbox, &box_color, surface);
     }
 
     if cfg.names {
-        draw_name(&bbox, name, color, surface);
+        draw_name(&bbox, name, &name_color, surface);
     }
 
     draw_health(&bbox, entity, cfg, surface, true);
@@ -719,21 +701,22 @@ pub fn draw_fov(surface: &Surface, config: &Config) {
     }
 }
 
-fn building_color(
+/// Box and name colors of a building
+fn building_colors(
     is_target: bool,
     friendly: bool,
     team_color: &Color,
     use_team_colors: bool,
     bldg: &BuildingColorConfig,
-) -> Color {
+) -> (Color, Color) {
     if is_target {
-        rgba::ORANGE
+        (rgba::ORANGE, rgba::ORANGE)
     } else if use_team_colors {
-        *team_color
+        (*team_color, *team_color)
     } else if friendly {
-        bldg.friendly
+        (bldg.friendly_box, bldg.friendly_name)
     } else {
-        bldg.enemy
+        (bldg.enemy_box, bldg.enemy_name)
     }
 }
 

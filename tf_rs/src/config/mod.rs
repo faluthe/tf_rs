@@ -103,17 +103,22 @@ impl Default for EspColorConfig {
 
 struct_with_serialize! {
     #[derive(Clone)]
+    /// Box and name colors of one building type for each team
     pub struct BuildingColorConfig {
-        pub enemy: Color,
-        pub friendly: Color,
+        pub enemy_box: Color,
+        pub enemy_name: Color,
+        pub friendly_box: Color,
+        pub friendly_name: Color,
     }
 }
 
 impl Default for BuildingColorConfig {
     fn default() -> Self {
         BuildingColorConfig {
-            enemy: Color::hex(0xdc2d23),
-            friendly: Color::hex(0x286ef0),
+            enemy_box: Color::hex(0xdc2d23),
+            enemy_name: Color::hex(0xdc2d23),
+            friendly_box: Color::hex(0x286ef0),
+            friendly_name: Color::hex(0x286ef0),
         }
     }
 }
@@ -180,8 +185,12 @@ struct_with_serialize! {
         pub master: bool,
         pub player_enemy: EntityESPConfig,
         pub player_friendly: EntityESPConfig,
-        pub building_enemy: EntityESPConfig,
-        pub building_friendly: EntityESPConfig,
+        pub sentry_enemy: EntityESPConfig,
+        pub sentry_friendly: EntityESPConfig,
+        pub dispenser_enemy: EntityESPConfig,
+        pub dispenser_friendly: EntityESPConfig,
+        pub teleporter_enemy: EntityESPConfig,
+        pub teleporter_friendly: EntityESPConfig,
         pub aimbot_target: bool,
         pub conds: CondsDisplayConfig,
         pub ignore_invis: bool,
@@ -198,8 +207,12 @@ impl Default for ESPConfig {
             master: false,
             player_enemy: Default::default(),
             player_friendly: Default::default(),
-            building_enemy: Default::default(),
-            building_friendly: Default::default(),
+            sentry_enemy: Default::default(),
+            sentry_friendly: Default::default(),
+            dispenser_enemy: Default::default(),
+            dispenser_friendly: Default::default(),
+            teleporter_enemy: Default::default(),
+            teleporter_friendly: Default::default(),
             aimbot_target: false,
             conds: Default::default(),
             ignore_invis: false,
@@ -221,7 +234,8 @@ struct_with_serialize! {
         pub names: bool,
         /// How long until it's back while it's picked up
         pub timer: bool,
-        pub color: Color,
+        pub name_color: Color,
+        pub timer_color: Color,
     }
 }
 
@@ -230,7 +244,8 @@ impl PickupESPConfig {
         PickupESPConfig {
             names: false,
             timer: false,
-            color,
+            name_color: color,
+            timer_color: color,
         }
     }
 
@@ -430,7 +445,6 @@ impl Default for ChamsLayerConfig {
 
 /// Mutable access to one layer of a group
 pub struct ChamsLayerMut<'a> {
-    pub material: &'a mut usize,
     pub visible: &'a mut bool,
     pub occluded: &'a mut bool,
     pub visible_color: &'a mut Color,
@@ -440,7 +454,6 @@ pub struct ChamsLayerMut<'a> {
 impl ChamsLayerConfig {
     fn as_mut(&mut self) -> ChamsLayerMut<'_> {
         ChamsLayerMut {
-            material: &mut self.material,
             visible: &mut self.visible,
             occluded: &mut self.occluded,
             visible_color: &mut self.visible_color,
@@ -518,7 +531,6 @@ impl ChamsGroupConfig {
     pub fn layer_mut(&mut self, index: usize) -> ChamsLayerMut<'_> {
         match index {
             0 => ChamsLayerMut {
-                material: &mut self.material,
                 visible: &mut self.visible,
                 occluded: &mut self.occluded,
                 visible_color: &mut self.visible_color,
@@ -624,8 +636,8 @@ struct_with_serialize! {
         /// Percent of the hit chance set a projectile shot needs at `close_range` and closer
         pub close_hit_chance: i32,
         pub draw_fov: bool,
-        pub ignore_category: u8,
-        pub priority_category: u8,
+        pub ignore_category: usize,
+        pub priority_category: usize,
         pub disable_when_spectated: usize,
         pub ignore_invis: bool,
         pub melee: bool,
