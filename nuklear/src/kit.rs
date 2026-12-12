@@ -186,6 +186,10 @@ type Fade = (f32, bool);
 
 thread_local! {
     static FADES: RefCell<Vec<Fade>> = const { RefCell::new(Vec::new()) };
+    /// Window and buffer of the text field being typed in
+    static FOCUSED_EDIT: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
+    /// Whether that field was drawn in the window being built
+    static FOCUSED_DRAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Screen bounds of the last widget placed
     static LAST: std::cell::Cell<Rect> = const { std::cell::Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)) };
 }
@@ -1050,6 +1054,17 @@ impl Nuklear {
             e.selected_text_hover = p.bg.into();
             self.context.push_font_handle(self.font(TextFont::Small));
             nk_layout_space_push(ctx, r.into());
+            // Nuklear tells fields apart by their order in the window, so a field moves to
+            // another number when one before it comes or goes. The focused one is followed by
+            // its buffer instead.
+            let win = (*ctx).current;
+            let key = (win as usize, buf.as_ptr() as usize);
+            let seq = (*win).edit.seq;
+            let name = (*win).edit.name;
+            let focused = FOCUSED_EDIT.get() == Some(key) && (*win).edit.active != 0;
+            if focused {
+                (*win).edit.name = seq;
+            }
             nk_edit_string_zero_terminated(
                 ctx,
                 nk_edit_types_NK_EDIT_FIELD,
@@ -1057,6 +1072,17 @@ impl Nuklear {
                 buf.len() as i32,
                 Some(nk_filter_default),
             );
+            if (*win).edit.seq == seq {
+                // Scrolled out of view, nothing was drawn
+                if focused {
+                    (*win).edit.name = name;
+                }
+            } else if (*win).edit.active != 0 && (*win).edit.name == seq {
+                FOCUSED_EDIT.set(Some(key));
+                FOCUSED_DRAWN.set(true);
+            } else if FOCUSED_EDIT.get() == Some(key) {
+                FOCUSED_EDIT.set(None);
+            }
             self.context.pop_font();
             (*ctx).style.edit = saved;
         }
@@ -1346,6 +1372,23 @@ impl Nuklear {
             nuklear_sys::nk_style_pop_vec2(ctx);
             nuklear_sys::nk_style_pop_vec2(ctx);
         }
+    }
+
+    /// Call before ending a window with text fields. Nuklear drops the focus when the number
+    /// of fields in a window changes, e.g. when search results replace a tab, this keeps it
+    /// while the focused field is still drawn.
+    pub fn keep_edit_focus(&self) {
+        let ctx = self.context.nk_ctx;
+        unsafe {
+            let win = (*ctx).current;
+            if !win.is_null()
+                && FOCUSED_DRAWN.get()
+                && FOCUSED_EDIT.get().is_some_and(|(w, _)| w == win as usize)
+            {
+                (*win).edit.old = (*win).edit.seq;
+            }
+        }
+        FOCUSED_DRAWN.set(false);
     }
 
     /// Whether `x, y` is on the window `name` or a dropdown it has open
