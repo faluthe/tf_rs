@@ -16,7 +16,7 @@ use std::{
 use nuklear_sys::{
     SDL_GetScancodeName, SDL_Scancode, nk_buttons_NK_BUTTON_LEFT, nk_combo_begin_label,
     nk_combo_end, nk_draw_image, nk_draw_text, nk_edit_string_zero_terminated,
-    nk_fill_rect, nk_fill_rect_multi_color, nk_filter_default, nk_group_begin, nk_group_end,
+    nk_fill_rect, nk_fill_rect_multi_color, nk_filter_default, nk_group_end,
     nk_hsva_colorfv, nk_input, nk_input_has_mouse_click_down_in_rect, nk_input_is_mouse_hovering_rect,
     nk_input_mouse_clicked, nk_layout_space_begin, nk_layout_space_end, nk_layout_space_push,
     nk_layout_format_NK_STATIC, nk_push_scissor, nk_rect, nk_scroll, nk_selectable_label,
@@ -493,15 +493,6 @@ impl Nuklear {
             }
             x += w + spacing;
         }
-    }
-
-    /// Width of `text` drawn by `spaced_text`
-    pub fn spaced_text_width(&self, text: &str, font: TextFont, spacing: f32) -> f32 {
-        let mut buf = [0u8; 4];
-        text.chars()
-            .map(|ch| self.text_width(ch.encode_utf8(&mut buf), font) + spacing)
-            .sum::<f32>()
-            - spacing
     }
 
     // ---- Decoration ----------------------------------------------------------------------
@@ -1544,38 +1535,6 @@ impl Nuklear {
             nuklear_sys::nk_style_pop_style_item(ctx);
             nuklear_sys::nk_style_pop_float(ctx);
             nuklear_sys::nk_style_pop_vec2(ctx);
-            nuklear_sys::nk_style_pop_vec2(ctx);
-        }
-    }
-
-    /// Group without background, border, padding or scrollbar, for placing widgets in a fixed
-    /// area
-    pub fn plain_group_begin(&self, name: &str) -> bool {
-        let ctx = self.context.nk_ctx;
-        unsafe {
-            let st = &mut (*ctx).style;
-            nuklear_sys::nk_style_push_vec2(ctx, &mut st.window.group_padding, nk_vec2(0.0, 0.0));
-            nuklear_sys::nk_style_push_float(ctx, &mut st.window.group_border, 0.0);
-            nuklear_sys::nk_style_push_style_item(ctx, &mut st.window.fixed_background, nk_style_item_hide());
-            let name = CString::new(name).unwrap_or_default();
-            let open = nk_group_begin(ctx, name.as_ptr(), PanelFlags::NO_SCROLLBAR.bits()) != 0;
-            if !open {
-                self.pop_plain_style();
-            }
-            open
-        }
-    }
-
-    pub fn plain_group_end(&self) {
-        unsafe { nk_group_end(self.context.nk_ctx) };
-        self.pop_plain_style();
-    }
-
-    fn pop_plain_style(&self) {
-        let ctx = self.context.nk_ctx;
-        unsafe {
-            nuklear_sys::nk_style_pop_style_item(ctx);
-            nuklear_sys::nk_style_pop_float(ctx);
             nuklear_sys::nk_style_pop_vec2(ctx);
         }
     }
