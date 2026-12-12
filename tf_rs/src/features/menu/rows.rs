@@ -41,7 +41,8 @@ const LEVELS: [(&str, LevelFilter); 5] = [
 
 /// State of the rows below that outlives a frame
 pub struct RowState {
-    selected_config: usize,
+    /// Configuration last loaded or created, the one saving writes to
+    pub current: String,
     new_config: [u8; NAME_LEN],
     /// Category names being edited, read from the player database when first shown
     categories: Option<[[u8; NAME_LEN]; 4]>,
@@ -54,7 +55,8 @@ pub struct RowState {
 impl Default for RowState {
     fn default() -> Self {
         RowState {
-            selected_config: 0,
+            // Loaded at startup
+            current: "default".to_string(),
             new_config: [0; NAME_LEN],
             categories: None,
             log_lines: Vec::new(),
@@ -228,19 +230,24 @@ pub fn configs(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui) {
     for (i, name) in list.iter().enumerate() {
         let row = Rect::new(r.x, r.y + i as f32 * (LIST_ROW_H + ROW_GAP), r.w, LIST_ROW_H);
         let mut s = Strip::new(row);
-        let selected = ui.rows.selected_config == i;
-        if selected
-            && nk.button(s.right(save_w).mid_h(FIELD_H), "Save", false)
-            && let Err(e) = config.save(name)
-        {
-            log::error!("Failed to save config {name}: {e:#}");
+        let selected = ui.rows.current == *name;
+        if selected && nk.button(s.right(save_w).mid_h(FIELD_H), "Save", false) {
+            save(config, name);
         }
         if nk.list_item(s.rest(), name, selected) {
-            ui.rows.selected_config = i;
+            ui.rows.current = name.clone();
             if let Err(e) = config.load(name) {
                 log::error!("Failed to load config {name}: {e:#}");
             }
         }
+    }
+}
+
+/// Write `config` over the configuration `name`
+pub fn save(config: &Config, name: &str) {
+    match config.save(name) {
+        Ok(()) => log::info!("Saved config {name}"),
+        Err(e) => log::error!("Failed to save config {name}: {e:#}"),
     }
 }
 
@@ -262,9 +269,7 @@ pub fn new_config(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui) {
         return;
     }
     Config::refresh_configs();
-    if let Some(i) = Config::list_configs().iter().position(|c| *c == name) {
-        ui.rows.selected_config = i;
-    }
+    ui.rows.current = name;
     ui.rows.new_config = [0; NAME_LEN];
 }
 

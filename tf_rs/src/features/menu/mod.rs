@@ -192,7 +192,7 @@ pub fn draw(nk: &Nuklear) {
         let (w, h) = (bounds.w, bounds.h);
         nk.space_begin(h);
         nk.draw_rect(Rect::new(0.0, 0.0, w, h), 4.0, Some(p.bg), Some(p.border));
-        title_bar(nk, ui, &p, *bounds);
+        title_bar(nk, ui, &config, &p, *bounds);
         sidebar(nk, ui, tabs, &p, h);
 
         let query = ui.query();
@@ -218,6 +218,7 @@ pub fn draw(nk: &Nuklear) {
         nk.space_end();
         *bounds = nk.window_get_bounds();
     }
+    nk.keep_edit_focus();
     nk.end();
     nk.pop_window_spacing();
 
@@ -236,9 +237,9 @@ pub fn draw(nk: &Nuklear) {
     }
 }
 
-/// Name, search field, and the handle the window is moved by. `bounds` is the window on
-/// screen.
-fn title_bar(nk: &Nuklear, ui: &mut Ui, p: &Palette, bounds: Rect) {
+/// Name, a button saving the current configuration, the search field, and the handle the
+/// window is moved by. `bounds` is the window on screen.
+fn title_bar(nk: &Nuklear, ui: &mut Ui, config: &Config, p: &Palette, bounds: Rect) {
     let w = bounds.w;
     // Square bottom corners under rounded top ones
     nk.draw_rect(Rect::new(1.0, 1.0, w - 2.0, TITLE_H - 1.0), 3.0, Some(p.panel), None);
@@ -275,9 +276,21 @@ fn title_bar(nk: &Nuklear, ui: &mut Ui, p: &Palette, bounds: Rect) {
         ui.switch();
     }
 
+    let save_w = (nk.text_width("Save", TextFont::Small) + 24.0).ceil();
+    let save = Rect::new(field.x - 8.0 - save_w, field.y, save_w, SEARCH_H);
+    if nk.button(save, "Save", false) {
+        rows::save(config, &ui.rows.current);
+    }
+
+    // Pressing the button or the field doesn't move the window
     let handle = Rect::new(bounds.x, bounds.y, w, TITLE_H);
-    let field_screen = Rect::new(bounds.x + field.x, bounds.y + field.y, field.w, field.h);
-    nk.drag_window(handle, field_screen);
+    let controls = Rect::new(
+        bounds.x + save.x,
+        bounds.y + field.y,
+        field.x + field.w - save.x,
+        field.h,
+    );
+    nk.drag_window(handle, controls);
 }
 
 fn sidebar(nk: &Nuklear, ui: &mut Ui, tabs: &[Tab], p: &Palette, h: f32) {
