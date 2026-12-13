@@ -1,7 +1,4 @@
-use std::{
-    ffi::{CStr, c_char, c_void},
-    sync::atomic::AtomicU32,
-};
+use std::ffi::{CStr, c_char, c_void};
 
 use crate::{traits::FromRaw, vfunc};
 
@@ -25,22 +22,20 @@ impl FromRaw for Material {
 }
 
 impl Material {
-    /// The material's shader parameter `name`, if its shader has one
-    pub fn find_var(&self, name: &CStr) -> Option<MaterialVar> {
-        let f =
-            vfunc!(self.vtable, 11, (*mut c_void, *const c_char, *mut bool, bool) -> *mut c_void);
-        let mut found = false;
-        let ptr = f(self.this, name.as_ptr(), &mut found, false);
-        (found && !ptr.is_null()).then(|| MaterialVar::from_raw(ptr))
+    /// Load the material's shader and parameters now, rather than on first use
+    pub fn precache(&self) {
+        let f = vfunc!(self.vtable, 4, (*mut c_void) -> i32);
+        f(self.this);
     }
 
-    /// The material's shader parameter `name`, looked up through `cache` so that after the
-    /// first call the symbol table isn't touched. The table's lookups aren't safe alongside the
-    /// render thread's: one running on each thread can hand either of them the other's symbol
-    pub fn find_var_fast(&self, name: &CStr, cache: &AtomicU32) -> Option<MaterialVar> {
-        let f = vfunc!(self.vtable, 47, (*mut c_void, *const c_char, *mut u32) -> *mut c_void);
-        let ptr = f(self.this, name.as_ptr(), cache.as_ptr());
-        (!ptr.is_null()).then(|| MaterialVar::from_raw(ptr))
+    /// The material's shader parameters, none until it's precached
+    pub fn shader_params(&self) -> &[*mut c_void] {
+        let count = vfunc!(self.vtable, 40, (*mut c_void) -> i32)(self.this);
+        let params = vfunc!(self.vtable, 41, (*mut c_void) -> *const *mut c_void)(self.this);
+        if params.is_null() || count <= 0 {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(params, count as usize) }
     }
 
     /// Keep the material loaded. A map change unloads every material nothing holds a reference
@@ -74,6 +69,17 @@ impl FromRaw for MaterialVar {
 }
 
 impl MaterialVar {
+    pub fn name(&self) -> &CStr {
+        let f = vfunc!(self.vtable, 1, (*mut c_void) -> *const c_char);
+        unsafe { CStr::from_ptr(f(self.this)) }
+    }
+
+    /// The name's symbol, which identifies it without a lookup in the symbol table
+    pub fn name_symbol(&self) -> u16 {
+        let f = vfunc!(self.vtable, 2, (*mut c_void) -> u16);
+        f(self.this)
+    }
+
     pub fn set_float(&self, value: f32) {
         let f = vfunc!(self.vtable, 3, (*mut c_void, f32) -> ());
         f(self.this, value);

@@ -1,28 +1,58 @@
 use std::{
     ffi::{CStr, CString},
-    sync::{OnceLock, atomic::AtomicU32},
+    sync::{
+        OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use log::warn;
 
 use crate::{
     interfaces::Interfaces,
+    traits::FromRaw,
     types::{
         Color, Material,
         material::{MATERIAL_VAR_NO_DRAW, MaterialVar},
     },
 };
 
-/// A parameter of a loaded layer, looked up on every use since reloading the material rebuilds
-/// them, through a cache so drawing never searches the symbol table
+/// A parameter of a loaded layer, found by name in the material's own list since the symbol
+/// table's lookups race the render thread's
 struct Param {
     name: &'static CStr,
+    /// Index and symbol of where it was last found, or `u32::MAX`
     cache: AtomicU32,
 }
 
 impl Param {
     fn get(&self, material: &Material) -> Option<MaterialVar> {
-        material.find_var_fast(self.name, &self.cache)
+        let params = material.shader_params();
+        let cache = self.cache.load(Ordering::Relaxed);
+        let (index, symbol) = ((cache >> 16) as usize, cache as u16);
+        if cache != u32::MAX
+            && let Some(&var) = params.get(index)
+        {
+            let var = MaterialVar::from_raw(var);
+            if var.name_symbol() == symbol {
+                return Some(var);
+            }
+        }
+
+        let (index, var) = params
+            .iter()
+            .map(|&var| MaterialVar::from_raw(var))
+            .enumerate()
+            .find(|(_, var)| {
+                var.name()
+                    .to_bytes()
+                    .eq_ignore_ascii_case(self.name.to_bytes())
+            })?;
+        self.cache.store(
+            (index as u32) << 16 | var.name_symbol() as u32,
+            Ordering::Relaxed,
+        );
+        Some(var)
     }
 }
 
@@ -38,11 +68,13 @@ const TINTS: [&CStr; 3] = [c"$phongtint", c"$envmaptint", c"$selfillumtint"];
 
 impl Loaded {
     fn new(material: Material) -> Self {
+        material.precache();
         let param = |name: &'static CStr| {
-            material.find_var(name).map(|_| Param {
+            let param = Param {
                 name,
-                cache: AtomicU32::new(0),
-            })
+                cache: AtomicU32::new(u32::MAX),
+            };
+            param.get(&material).map(|_| param)
         };
         Loaded {
             material,
@@ -358,6 +390,7 @@ static LOADED: OnceLock<Vec<Vec<Loaded>>> = OnceLock::new();
 pub fn init() {
     LOADED.get_or_init(|| {
         let material_system = Interfaces::material_system();
+        register_eye_param_names();
         MATERIALS
             .iter()
             .enumerate()
@@ -396,6 +429,26 @@ pub fn init() {
             })
             .collect()
     });
+}
+
+/// Studiorender looks up unknown eye parameters again on every draw, which can race into caching
+/// `$basetexture` instead and overwrite it on everything drawn over eyes. Naming them here makes
+/// them known
+fn register_eye_param_names() {
+    const VMT: &CStr = cr#""UnlitGeneric"
+{
+    "$eyeorigin" "[0 0 0]"
+    "$eyeup" "[0 0 0]"
+    "$irisu" "[0 0 0 0]"
+    "$irisv" "[0 0 0 0]"
+    "$glintu" "[0 0 0 0]"
+    "$glintv" "[0 0 0 0]"
+    "$glint" "white"
+}"#;
+    match Interfaces::material_system().create_material(c"__eye_params", VMT) {
+        Some(material) => material.precache(),
+        None => warn!("Failed to register the eye parameter names"),
+    }
 }
 
 /// Layers of the material at `index` in MATERIALS and their loaded materials, once init has run
