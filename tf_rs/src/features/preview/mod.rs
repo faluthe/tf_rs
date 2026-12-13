@@ -342,7 +342,11 @@ fn attachments(player: &Player) -> Vec<Entity> {
         let attached = class.starts_with("CTFWearable")
             || class == "CTFPowerupBottle"
             || entity.index() == weapon;
-        if attached && !is_viewmodel(&renderable) {
+        // The engine draws whatever model it's handed as a studio model, one being swapped or
+        // not loaded yet would crash it
+        let model = renderable.model();
+        let drawable = !model.is_null() && !model_info.get_studio_model(model).is_null();
+        if attached && drawable && !is_viewmodel(&renderable) {
             out.push(entity);
         }
         child = renderable.next_shadow_peer();
