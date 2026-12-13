@@ -303,8 +303,15 @@ fn aim_and_fire(
     cmd.view_angles = found.angles;
 
     let fires = fires(&info, weapon, charging, can_attack, cmd.buttons);
-    if fires && info.splash && !info.charge {
-        tracking::record(found.index, found.land_time, found.time, found.knockback);
+    if fires && info.weapon.throws() {
+        // Stickies only throw them once they've armed and gone off
+        let armed = (info.arm_time - found.time).max(0.0);
+        tracking::record(
+            found.index,
+            found.land_time + armed,
+            found.time + armed,
+            found.knockback,
+        );
     }
     if fires && let Some(prediction) = &found.shot {
         shot_feed::shot(localplayer, prediction, &found.paths.projectile);

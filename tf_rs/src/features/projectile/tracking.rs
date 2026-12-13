@@ -17,7 +17,7 @@ const WAIT_CHANCE: f32 = 0.5;
 /// An explosive we fired that's still on its way to a target
 struct InFlight {
     target: i32,
-    /// Server time it lands
+    /// Server time it lands, or for a sticky can first go off
     land_time: f32,
     /// Realtime it was fired at
     fired: f32,
@@ -123,7 +123,7 @@ pub(super) fn track_in_flight(localplayer: &Player) {
     *known = ours;
 }
 
-/// A shot at `target` landing at server time `land_time`, `flight` seconds from now, with
+/// A shot at `target` throwing them at server time `land_time`, `flight` seconds from now, with
 /// `chance` of landing near enough to throw them
 pub(super) fn record(target: i32, land_time: f32, flight: f32, chance: f32) {
     let now = Interfaces::global_vars().realtime;

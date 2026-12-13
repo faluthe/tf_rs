@@ -37,7 +37,8 @@ struct Sticky {
     needs_aim: bool,
 }
 
-fn live_time() -> f32 {
+/// Seconds after landing a sticky can be detonated, without the launcher's attributes
+pub fn live_time() -> f32 {
     static LIVE_TIME: OnceCell<Option<ConVar>> = OnceCell::new();
     LIVE_TIME
         .get_or_init(|| Interfaces::cvar().find_var("tf_grenadelauncher_livetime"))

@@ -265,6 +265,18 @@ fn aimbot() -> Tab {
                             "Cow Mangler",
                             get!(aimbot.weapons.cow_mangler.wait_for_shot),
                         ),
+                        toggle(
+                            "Grenade launcher",
+                            get!(aimbot.weapons.grenade_launcher.wait_for_shot),
+                        ),
+                        toggle(
+                            "Loose Cannon",
+                            get!(aimbot.weapons.loose_cannon.wait_for_shot),
+                        ),
+                        toggle(
+                            "Stickybomb launcher",
+                            get!(aimbot.weapons.stickybomb_launcher.wait_for_shot),
+                        ),
                     ],
                 )
                 .gate(aim)

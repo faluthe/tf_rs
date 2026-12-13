@@ -3,7 +3,7 @@
 use super::physics::Body;
 use crate::{
     config::{ProjectileWeaponConfig, ProjectileWeaponsConfig},
-    features::movesim,
+    features::{movesim, sticky},
     interfaces::{Interfaces, mask},
     types::{Player, Ray, TraceFilter, Vec3, Weapon, trace_filter::group, weapon::WeaponClass},
 };
@@ -55,6 +55,8 @@ pub(super) struct ProjectileInfo {
     pub(super) charge: bool,
     /// Seconds of charge it fires by itself at
     pub(super) fires_at: Option<f32>,
+    /// Seconds after it's fired before it can be detonated, stickies
+    pub(super) arm_time: f32,
 }
 
 pub(super) fn charge_time(weapon: &Weapon, now: f32) -> f32 {
@@ -99,6 +101,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
         headshot: false,
         charge: false,
         fires_at: None,
+        arm_time: 0.0,
     };
 
     let class = weapon.weapon_class();
@@ -165,6 +168,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
             info.splash_radius = attrib(146.0, c"mult_explosion_radius");
             info.charge = true;
             info.fires_at = Some(rate);
+            info.arm_time = attrib(sticky::live_time(), c"sticky_arm_time");
         }
         WeaponClass::Flaregun => {
             info.offset.y = 12.0;
@@ -238,6 +242,19 @@ impl ProjectileWeapon {
             WeaponClass::ShotgunBuildingRescue => Self::RescueRanger,
             _ => return None,
         })
+    }
+
+    /// Throws its target when it lands or goes off, so the next shot can wait for it
+    pub fn throws(self) -> bool {
+        matches!(
+            self,
+            Self::RocketLauncher
+                | Self::DirectHit
+                | Self::CowMangler
+                | Self::GrenadeLauncher
+                | Self::LooseCannon
+                | Self::StickybombLauncher
+        )
     }
 
     pub fn settings(self, weapons: &ProjectileWeaponsConfig) -> &ProjectileWeaponConfig {
