@@ -81,6 +81,20 @@ macro_rules! building {
     };
 }
 
+/// Hit chance slider of one projectile weapon
+macro_rules! hit_chance {
+    ($label:literal, $weapon:ident) => {
+        slider(
+            $label,
+            get!(aimbot.weapons.$weapon.hit_chance),
+            0,
+            95,
+            5,
+            "%",
+        )
+    };
+}
+
 fn chams_categories() -> Vec<Row> {
     vec![
         chams("", get!(esp.chams.category1)).label_dyn(|_| category(0)),
@@ -202,7 +216,6 @@ fn aimbot() -> Tab {
                             " ms",
                         ),
                         toggle("Splash", get!(aimbot.splash)),
-                        toggle("Wait for previous shot", get!(aimbot.wait_for_shot)),
                         toggle("Auto detonate", get!(aimbot.auto_detonate)),
                         toggle("Shot notifications", get!(aimbot.shot_notifications)),
                     ],
@@ -212,25 +225,19 @@ fn aimbot() -> Tab {
                 Card::new(
                     "Hit chance",
                     vec![
-                        slider("Hit chance", get!(aimbot.hit_chance), 0, 95, 5, "%").label_dyn(
-                            |c| {
-                                if c.aimbot.hit_chance_key.use_key {
-                                    "High hit chance".into()
-                                } else {
-                                    "Hit chance".into()
-                                }
-                            },
-                        ),
-                        toggle_key(
-                            "Low hit chance key",
-                            get!(aimbot.hit_chance_key.use_key),
-                            get!(aimbot.hit_chance_key),
-                            |g| &mut g.hit_chance_key_editing,
-                        ),
-                        slider("Low hit chance", get!(aimbot.hit_chance_low), 0, 95, 5, "%")
-                            .dep(test!(aimbot.hit_chance_key.use_key)),
-                        toggle("Hit chance indicator", get!(aimbot.hit_chance_indicator))
-                            .dep(test!(aimbot.hit_chance_key.use_key)),
+                        hit_chance!("Rocket launcher", rocket_launcher),
+                        hit_chance!("Direct Hit", direct_hit),
+                        hit_chance!("Cow Mangler", cow_mangler),
+                        hit_chance!("Righteous Bison", righteous_bison),
+                        hit_chance!("Pomson", pomson),
+                        hit_chance!("Grenade launcher", grenade_launcher),
+                        hit_chance!("Loose Cannon", loose_cannon),
+                        hit_chance!("Stickybomb launcher", stickybomb_launcher),
+                        hit_chance!("Flare gun", flare_gun),
+                        hit_chance!("Manmelter", manmelter),
+                        hit_chance!("Huntsman", huntsman),
+                        hit_chance!("Crusader's Crossbow", crossbow),
+                        hit_chance!("Rescue Ranger", rescue_ranger),
                         slider(
                             "Close hit chance",
                             get!(aimbot.close_hit_chance),
@@ -246,6 +253,22 @@ fn aimbot() -> Tab {
                 .gate(projectile),
             ],
             vec![
+                Card::new(
+                    "Wait for previous shot",
+                    vec![
+                        toggle(
+                            "Rocket launcher",
+                            get!(aimbot.weapons.rocket_launcher.wait_for_shot),
+                        ),
+                        toggle("Direct Hit", get!(aimbot.weapons.direct_hit.wait_for_shot)),
+                        toggle(
+                            "Cow Mangler",
+                            get!(aimbot.weapons.cow_mangler.wait_for_shot),
+                        ),
+                    ],
+                )
+                .gate(aim)
+                .gate(projectile),
                 Card::new(
                     "Movement prediction",
                     vec![

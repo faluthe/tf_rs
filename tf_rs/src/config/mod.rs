@@ -626,14 +626,14 @@ struct_with_serialize! {
         pub aim_when_firing: bool,
         pub fov: i32,
         /// Narrow the field of view, and for projectiles raise the hit chance, the further away a
-        /// target is, from `close_range` to `far_range`. `fov` and the hit chance set apply up
-        /// close and far away respectively.
+        /// target is, from `close_range` to `far_range`. `fov` and each weapon's hit chance apply
+        /// up close and far away respectively.
         pub range_scale: bool,
         pub close_range: i32,
         pub far_range: i32,
         /// Field of view at `far_range` and beyond
         pub far_fov: i32,
-        /// Percent of the hit chance set a projectile shot needs at `close_range` and closer
+        /// Percent of the weapon's hit chance a projectile shot needs at `close_range` and closer
         pub close_hit_chance: i32,
         pub draw_fov: bool,
         pub ignore_category: usize,
@@ -651,18 +651,10 @@ struct_with_serialize! {
         pub projectile: bool,
         /// How far ahead to simulate targets for projectiles, in milliseconds
         pub max_sim_time: i32,
-        /// Least chance in percent a projectile shot aimed by the key must have to land, 0 takes every shot.
-        /// The high one while `hit_chance_key` is on.
-        pub hit_chance: i32,
-        /// Key switching between `hit_chance` and `hit_chance_low`
-        pub hit_chance_key: KeyConfig,
-        pub hit_chance_low: i32,
-        /// Show which hit chance the key has on under the crosshair
-        pub hit_chance_indicator: bool,
+        /// Hit chance and waiting, for each projectile weapon
+        pub weapons: ProjectileWeaponsConfig,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
-        /// Hold fire on a target until our explosive already on its way to them lands
-        pub wait_for_shot: bool,
         pub auto_detonate: bool,
         pub draw_prediction: bool,
         /// Fired shots and where they land
@@ -683,6 +675,35 @@ struct_with_serialize! {
         pub aim_point_marker: usize,
         /// A notification and log line for each projectile shot, hit or miss
         pub shot_notifications: bool,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Default, Clone)]
+    pub struct ProjectileWeaponConfig {
+        /// Least chance in percent a shot aimed by the key must have to land, 0 takes every shot
+        pub hit_chance: i32,
+        /// Hold fire on a target until our explosive already on its way to them lands
+        pub wait_for_shot: bool,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Default, Clone)]
+    pub struct ProjectileWeaponsConfig {
+        pub rocket_launcher: ProjectileWeaponConfig,
+        pub direct_hit: ProjectileWeaponConfig,
+        pub cow_mangler: ProjectileWeaponConfig,
+        pub righteous_bison: ProjectileWeaponConfig,
+        pub pomson: ProjectileWeaponConfig,
+        pub grenade_launcher: ProjectileWeaponConfig,
+        pub loose_cannon: ProjectileWeaponConfig,
+        pub stickybomb_launcher: ProjectileWeaponConfig,
+        pub flare_gun: ProjectileWeaponConfig,
+        pub manmelter: ProjectileWeaponConfig,
+        pub huntsman: ProjectileWeaponConfig,
+        pub crossbow: ProjectileWeaponConfig,
+        pub rescue_ranger: ProjectileWeaponConfig,
     }
 }
 
@@ -723,12 +744,8 @@ impl Default for AimbotConfig {
             strafe_air: true,
             projectile: false,
             max_sim_time: 2000,
-            hit_chance: 0,
-            hit_chance_key: KeyConfig::default(),
-            hit_chance_low: 0,
-            hit_chance_indicator: false,
+            weapons: Default::default(),
             splash: true,
-            wait_for_shot: false,
             auto_detonate: false,
             draw_prediction: false,
             shot_path_color: Color::hex(0xffd000),

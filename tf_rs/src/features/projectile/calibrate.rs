@@ -144,16 +144,3 @@ pub fn observe() {
         }
     }
 }
-
-/// Average chance over the newest samples, how many of them caught their target, and how many
-pub fn calibration() -> Option<(f32, usize, usize)> {
-    let calibration = CALIBRATION.lock().unwrap();
-    let samples = &calibration.samples;
-    let n = samples.len();
-    if n == 0 {
-        return None;
-    }
-    let chance: f32 = samples.iter().map(|(c, _)| c).sum();
-    let caught = samples.iter().filter(|(_, c)| *c).count();
-    Some((chance / n as f32, caught, n))
-}

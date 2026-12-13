@@ -267,7 +267,7 @@ pub fn fov_at(aim: &AimbotConfig, distance: f32) -> f32 {
     close + (far - close) * range_share(aim, distance)
 }
 
-/// Share of the hit chance set that a projectile shot at a target `distance` away needs
+/// Share of the weapon's hit chance that a projectile shot at a target `distance` away needs
 pub fn hit_chance_scale(aim: &AimbotConfig, distance: f32) -> f32 {
     if !aim.range_scale {
         return 1.0;
