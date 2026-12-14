@@ -6,6 +6,7 @@ use std::{collections::HashMap, sync::Mutex};
 
 use crate::{
     config::{Config, PickupESPConfig},
+    features::esp,
     helpers,
     interfaces::{Interfaces, Surface},
     types::{ClassId, Entity, Player, Vec3},
@@ -136,32 +137,48 @@ pub fn draw(surface: &Surface, config: &Config) {
             Kind::Health => &esp.health,
             Kind::Ammo => &esp.ammo,
         };
-        let text = if entity.is_dormant() {
+        // Name, then the time left in its own color
+        let name = cfg.names.then(|| kind.label());
+        let timer = if entity.is_dormant() {
             let Some(left) = respawn_in(i, now).filter(|_| cfg.timer) else {
                 continue;
             };
-            if cfg.names {
-                format!("{} {left:.1}s", kind.label())
-            } else {
-                format!("{left:.1}s")
-            }
-        } else if cfg.names {
-            kind.label().to_string()
+            Some(format!("{left:.1}s"))
         } else {
-            continue;
+            None
         };
+        if name.is_none() && timer.is_none() {
+            continue;
+        }
 
         let top = entity.origin() + Vec3::new(0.0, 0.0, entity.maxs().z + 8.0);
         let Some(at) = helpers::view::world_to_screen(&top) else {
             continue;
         };
-        // About half the width of the text in the ESP font
-        let x = at.x - text.len() as f32 * 4.0;
+        let font = esp::esp_font(surface);
+        let gap = surface.get_text_size(font, " ").0;
+        let name_w = name.map_or(0, |n| surface.get_text_size(font, n).0);
+        let timer_w = timer
+            .as_deref()
+            .map_or(0, |t| surface.get_text_size(font, t).0);
+        let both = if name.is_some() && timer.is_some() {
+            gap
+        } else {
+            0
+        };
+        let x = at.x - (name_w + both + timer_w) as f32 / 2.0;
         if x < 0.0 || at.y < 0.0 {
             continue;
         }
-        surface.draw_set_text_color_c(&cfg.color);
         surface.draw_set_text_pos(x as u32, at.y as u32);
-        surface.draw_print_text(&text);
+        if let Some(name) = name {
+            surface.draw_set_text_color_c(&cfg.name_color);
+            surface.draw_print_text(name);
+        }
+        if let Some(timer) = timer {
+            surface.draw_set_text_color_c(&cfg.timer_color);
+            surface.draw_set_text_pos((x as i32 + name_w + both) as u32, at.y as u32);
+            surface.draw_print_text(&timer);
+        }
     }
 }

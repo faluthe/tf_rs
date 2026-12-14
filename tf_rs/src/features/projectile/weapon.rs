@@ -2,7 +2,8 @@
 
 use super::physics::Body;
 use crate::{
-    features::movesim,
+    config::{ProjectileWeaponConfig, ProjectileWeaponsConfig},
+    features::{movesim, sticky},
     interfaces::{Interfaces, mask},
     types::{Player, Ray, TraceFilter, Vec3, Weapon, trace_filter::group, weapon::WeaponClass},
 };
@@ -21,6 +22,7 @@ pub(super) enum Clip {
 /// How a weapon's projectile leaves it
 #[derive(Clone, Copy)]
 pub(super) struct ProjectileInfo {
+    pub(super) weapon: ProjectileWeapon,
     /// From the eye, forward/right/up
     pub(super) offset: Vec3,
     /// Fired straight along the view instead of angled in to meet the crosshair
@@ -53,6 +55,8 @@ pub(super) struct ProjectileInfo {
     pub(super) charge: bool,
     /// Seconds of charge it fires by itself at
     pub(super) fires_at: Option<f32>,
+    /// Seconds after it's fired before it can be detonated, stickies
+    pub(super) arm_time: f32,
 }
 
 pub(super) fn charge_time(weapon: &Weapon, now: f32) -> f32 {
@@ -76,6 +80,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
     let now = localplayer.curtime();
     let attrib = |value: f32, name: &std::ffi::CStr| weapon.attrib_float(value, name);
     let mut info = ProjectileInfo {
+        weapon: ProjectileWeapon::of(weapon)?,
         offset: Vec3::new(23.5, 8.0, if ducking { 8.0 } else { -3.0 }),
         pipes: false,
         clip: Clip::None,
@@ -96,6 +101,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
         headshot: false,
         charge: false,
         fires_at: None,
+        arm_time: 0.0,
     };
 
     let class = weapon.weapon_class();
@@ -162,6 +168,7 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
             info.splash_radius = attrib(146.0, c"mult_explosion_radius");
             info.charge = true;
             info.fires_at = Some(rate);
+            info.arm_time = attrib(sticky::live_time(), c"sticky_arm_time");
         }
         WeaponClass::Flaregun => {
             info.offset.y = 12.0;
@@ -199,23 +206,133 @@ pub(super) fn weapon_info(localplayer: &Player, weapon: &Weapon) -> Option<Proje
     Some(info)
 }
 
+/// A projectile weapon, as each has its own settings
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProjectileWeapon {
+    RocketLauncher,
+    DirectHit,
+    CowMangler,
+    RighteousBison,
+    Pomson,
+    GrenadeLauncher,
+    LooseCannon,
+    StickybombLauncher,
+    FlareGun,
+    Manmelter,
+    Huntsman,
+    Crossbow,
+    RescueRanger,
+}
+
+impl ProjectileWeapon {
+    pub const ALL: [ProjectileWeapon; 13] = [
+        Self::RocketLauncher,
+        Self::DirectHit,
+        Self::CowMangler,
+        Self::RighteousBison,
+        Self::Pomson,
+        Self::GrenadeLauncher,
+        Self::LooseCannon,
+        Self::StickybombLauncher,
+        Self::FlareGun,
+        Self::Manmelter,
+        Self::Huntsman,
+        Self::Crossbow,
+        Self::RescueRanger,
+    ];
+
+    pub fn of(weapon: &Weapon) -> Option<ProjectileWeapon> {
+        Some(match weapon.weapon_class() {
+            WeaponClass::Rocketlauncher => Self::RocketLauncher,
+            WeaponClass::RocketlauncherDirecthit => Self::DirectHit,
+            WeaponClass::ParticleCannon => Self::CowMangler,
+            WeaponClass::Raygun => Self::RighteousBison,
+            WeaponClass::DrgPomson => Self::Pomson,
+            WeaponClass::Grenadelauncher => Self::GrenadeLauncher,
+            WeaponClass::Cannon => Self::LooseCannon,
+            WeaponClass::Pipebomblauncher => Self::StickybombLauncher,
+            WeaponClass::Flaregun => Self::FlareGun,
+            WeaponClass::FlaregunRevenge => Self::Manmelter,
+            WeaponClass::CompoundBow => Self::Huntsman,
+            WeaponClass::Crossbow => Self::Crossbow,
+            WeaponClass::ShotgunBuildingRescue => Self::RescueRanger,
+            _ => return None,
+        })
+    }
+
+    /// Throws its target when it lands or goes off, so the next shot can wait for it
+    pub fn throws(self) -> bool {
+        matches!(
+            self,
+            Self::RocketLauncher
+                | Self::DirectHit
+                | Self::CowMangler
+                | Self::GrenadeLauncher
+                | Self::LooseCannon
+                | Self::StickybombLauncher
+        )
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::RocketLauncher => "Rocket launcher",
+            Self::DirectHit => "Direct Hit",
+            Self::CowMangler => "Cow Mangler",
+            Self::RighteousBison => "Righteous Bison",
+            Self::Pomson => "Pomson",
+            Self::GrenadeLauncher => "Grenade launcher",
+            Self::LooseCannon => "Loose Cannon",
+            Self::StickybombLauncher => "Stickybomb launcher",
+            Self::FlareGun => "Flare gun",
+            Self::Manmelter => "Manmelter",
+            Self::Huntsman => "Huntsman",
+            Self::Crossbow => "Crusader's Crossbow",
+            Self::RescueRanger => "Rescue Ranger",
+        }
+    }
+
+    pub fn settings(self, weapons: &ProjectileWeaponsConfig) -> &ProjectileWeaponConfig {
+        match self {
+            Self::RocketLauncher => &weapons.rocket_launcher,
+            Self::DirectHit => &weapons.direct_hit,
+            Self::CowMangler => &weapons.cow_mangler,
+            Self::RighteousBison => &weapons.righteous_bison,
+            Self::Pomson => &weapons.pomson,
+            Self::GrenadeLauncher => &weapons.grenade_launcher,
+            Self::LooseCannon => &weapons.loose_cannon,
+            Self::StickybombLauncher => &weapons.stickybomb_launcher,
+            Self::FlareGun => &weapons.flare_gun,
+            Self::Manmelter => &weapons.manmelter,
+            Self::Huntsman => &weapons.huntsman,
+            Self::Crossbow => &weapons.crossbow,
+            Self::RescueRanger => &weapons.rescue_ranger,
+        }
+    }
+
+    pub fn settings_mut(
+        self,
+        weapons: &mut ProjectileWeaponsConfig,
+    ) -> &mut ProjectileWeaponConfig {
+        match self {
+            Self::RocketLauncher => &mut weapons.rocket_launcher,
+            Self::DirectHit => &mut weapons.direct_hit,
+            Self::CowMangler => &mut weapons.cow_mangler,
+            Self::RighteousBison => &mut weapons.righteous_bison,
+            Self::Pomson => &mut weapons.pomson,
+            Self::GrenadeLauncher => &mut weapons.grenade_launcher,
+            Self::LooseCannon => &mut weapons.loose_cannon,
+            Self::StickybombLauncher => &mut weapons.stickybomb_launcher,
+            Self::FlareGun => &mut weapons.flare_gun,
+            Self::Manmelter => &mut weapons.manmelter,
+            Self::Huntsman => &mut weapons.huntsman,
+            Self::Crossbow => &mut weapons.crossbow,
+            Self::RescueRanger => &mut weapons.rescue_ranger,
+        }
+    }
+}
+
 pub fn is_projectile_weapon(weapon: &Weapon) -> bool {
-    matches!(
-        weapon.weapon_class(),
-        WeaponClass::Rocketlauncher
-            | WeaponClass::RocketlauncherDirecthit
-            | WeaponClass::ParticleCannon
-            | WeaponClass::Raygun
-            | WeaponClass::DrgPomson
-            | WeaponClass::Grenadelauncher
-            | WeaponClass::Cannon
-            | WeaponClass::Pipebomblauncher
-            | WeaponClass::Flaregun
-            | WeaponClass::FlaregunRevenge
-            | WeaponClass::CompoundBow
-            | WeaponClass::Crossbow
-            | WeaponClass::ShotgunBuildingRescue
-    )
+    ProjectileWeapon::of(weapon).is_some()
 }
 
 fn flip_viewmodels() -> bool {

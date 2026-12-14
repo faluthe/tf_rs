@@ -102,7 +102,7 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
     is_spectated
 }
 
-/// Red text under the crosshair, below the hit chance readouts, while the aimbot is holding off
+/// Red text under the crosshair, below the blast jump indicator, while the aimbot is holding off
 /// for a spectator
 pub fn draw_disabled(surface: &Surface, config: &Config) {
     if !config.aimbot.master || !Globals::read().is_spectated {

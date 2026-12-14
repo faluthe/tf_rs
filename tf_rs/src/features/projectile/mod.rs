@@ -31,9 +31,9 @@ use solver::{Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
 
-pub use calibrate::{calibration, observe as observe_targets};
+pub use calibrate::observe as observe_targets;
 pub use tracking::{forget_projectiles, our_projectiles};
-pub use weapon::is_projectile_weapon;
+pub use weapon::{ProjectileWeapon, is_projectile_weapon};
 
 /// Seconds of flight drawn along the view, enough to cross any map
 const VIEW_PATH_TIME: f32 = 3.0;
@@ -182,17 +182,12 @@ fn aim_and_fire(
     can_attack: bool,
 ) -> bool {
     let aim = &config.aimbot;
+    let settings = info.weapon.settings(&aim.weapons);
     let attacking = (cmd.buttons & ATTACK) != 0;
     let key = aim.key.use_key;
     let key_down = Globals::read().aimbot_key_down;
     // Shots fired by hand are taken whatever their chance, only the key holds out for a likely one
-    let low = aim.hit_chance_key.use_key && Globals::read().hit_chance_low;
-    let hit_chance = if low {
-        aim.hit_chance_low
-    } else {
-        aim.hit_chance
-    } as f32
-        / 100.0;
+    let hit_chance = settings.hit_chance as f32 / 100.0;
     let min_chance = if key && key_down { hit_chance } else { 0.0 };
 
     // Charged weapons fire on release: with the key they charge while it's held and release on a
@@ -232,8 +227,9 @@ fn aim_and_fire(
         |_, p| Some((body_center(p), ())),
         |_, _| (),
     );
+    let wait = settings.wait_for_shot;
     let search =
-        |selected: &Selected<()>| find_shot(localplayer, config, info, selected, min_chance);
+        |selected: &Selected<()>| find_shot(localplayer, config, info, selected, min_chance, wait);
     let mut hidden_searches = HIDDEN_SEARCHES;
     let mut chosen: Option<(Selected<()>, Option<Searched>)> = None;
     for selected in ranked {
@@ -307,8 +303,15 @@ fn aim_and_fire(
     cmd.view_angles = found.angles;
 
     let fires = fires(&info, weapon, charging, can_attack, cmd.buttons);
-    if fires && info.splash && !info.charge {
-        tracking::record(found.index, found.land_time, found.time, found.knockback);
+    if fires && info.weapon.throws() {
+        // Stickies only throw them once they've armed and gone off
+        let armed = (info.arm_time - found.time).max(0.0);
+        tracking::record(
+            found.index,
+            found.land_time + armed,
+            found.time + armed,
+            found.knockback,
+        );
     }
     if fires && let Some(prediction) = &found.shot {
         shot_feed::shot(localplayer, prediction, &found.paths.projectile);
@@ -419,13 +422,14 @@ pub fn view_path(localplayer: &Player) -> Option<(Vec<Vec3>, Option<SurfaceHit>)
 }
 
 /// The shot to take at the selected target, and whether it was passed over to wait for one of
-/// our shots already on its way
+/// our shots already on its way, which only happens with `wait`
 fn find_shot(
     localplayer: &Player,
     config: &Config,
     info: ProjectileInfo,
     selected: &Selected<()>,
     min_chance: f32,
+    wait: bool,
 ) -> Searched {
     let aim = &config.aimbot;
     let tick = Interfaces::global_vars().interval_per_tick;
@@ -434,8 +438,7 @@ fn find_shot(
     let solver = Solver::new(localplayer, eye, info, max_ticks as f32 * tick);
 
     let index = selected.index;
-    let wait_for = aim
-        .wait_for_shot
+    let wait_for = wait
         .then(landings)
         .into_iter()
         .flatten()

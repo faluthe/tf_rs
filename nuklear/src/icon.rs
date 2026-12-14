@@ -8,21 +8,68 @@ use nuklear_sys::{
 
 /// Icons loaded from PNGs in `nuklear/assets/icons`. Only the alpha channel is used, the
 /// icon is drawn white and tinted when drawn, so the source can be any color.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Icon {
     /// Circular arrow
     Refresh,
+    Crosshair,
+    Eye,
+    People,
+    Sliders,
+    Gear,
+    /// Magnifier
+    Search,
+    /// Diagonal cross
+    Clear,
+    Keyboard,
+    /// Two stacked sheets
+    Layers,
+    Check,
+    /// Downward arrow head
+    Chevron,
 }
 
-/// Width and height icons are scaled to at load, drawn 1:1 to stay crisp
-pub(crate) const ICON_SIZE: u32 = 14;
-
 impl Icon {
-    pub(crate) const ALL: [Icon; 1] = [Icon::Refresh];
+    pub(crate) const ALL: [Icon; 12] = [
+        Icon::Refresh,
+        Icon::Crosshair,
+        Icon::Eye,
+        Icon::People,
+        Icon::Sliders,
+        Icon::Gear,
+        Icon::Search,
+        Icon::Clear,
+        Icon::Keyboard,
+        Icon::Layers,
+        Icon::Check,
+        Icon::Chevron,
+    ];
 
     fn png(self) -> &'static [u8] {
         match self {
             Icon::Refresh => include_bytes!("../assets/icons/refresh.png"),
+            Icon::Crosshair => include_bytes!("../assets/icons/crosshair.png"),
+            Icon::Eye => include_bytes!("../assets/icons/eye.png"),
+            Icon::People => include_bytes!("../assets/icons/people.png"),
+            Icon::Sliders => include_bytes!("../assets/icons/sliders.png"),
+            Icon::Gear => include_bytes!("../assets/icons/gear.png"),
+            Icon::Search => include_bytes!("../assets/icons/search.png"),
+            Icon::Clear => include_bytes!("../assets/icons/clear.png"),
+            Icon::Keyboard => include_bytes!("../assets/icons/keyboard.png"),
+            Icon::Layers => include_bytes!("../assets/icons/layers.png"),
+            Icon::Check => include_bytes!("../assets/icons/check.png"),
+            Icon::Chevron => include_bytes!("../assets/icons/chevron.png"),
+        }
+    }
+
+    /// Width and height the icon is scaled to at load, it's drawn 1:1 to stay crisp
+    pub fn size(self) -> u32 {
+        match self {
+            Icon::Crosshair | Icon::Eye | Icon::People | Icon::Sliders | Icon::Gear => 15,
+            Icon::Refresh | Icon::Search => 13,
+            Icon::Clear | Icon::Keyboard | Icon::Layers => 12,
+            Icon::Chevron => 10,
+            Icon::Check => 9,
         }
     }
 
@@ -34,8 +81,9 @@ impl Icon {
     /// current. Returns None and logs nothing if the PNG can't be decoded, the icon just won't
     /// draw.
     pub(crate) fn load(self) -> Option<nk_image> {
+        let size = self.size();
         let (alpha, w, h) = decode_alpha(self.png())?;
-        let alpha = resample(&alpha, w, h, ICON_SIZE);
+        let alpha = resample(&alpha, w, h, size);
         let rgba: Vec<u8> = alpha.iter().flat_map(|&a| [255, 255, 255, a]).collect();
 
         unsafe {
@@ -50,8 +98,8 @@ impl Icon {
                 GL_TEXTURE_2D,
                 0,
                 GL_RGBA as i32,
-                ICON_SIZE as i32,
-                ICON_SIZE as i32,
+                size as i32,
+                size as i32,
                 0,
                 GL_RGBA,
                 GL_UNSIGNED_BYTE,

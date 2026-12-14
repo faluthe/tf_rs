@@ -103,17 +103,22 @@ impl Default for EspColorConfig {
 
 struct_with_serialize! {
     #[derive(Clone)]
+    /// Box and name colors of one building type for each team
     pub struct BuildingColorConfig {
-        pub enemy: Color,
-        pub friendly: Color,
+        pub enemy_box: Color,
+        pub enemy_name: Color,
+        pub friendly_box: Color,
+        pub friendly_name: Color,
     }
 }
 
 impl Default for BuildingColorConfig {
     fn default() -> Self {
         BuildingColorConfig {
-            enemy: Color::hex(0xdc2d23),
-            friendly: Color::hex(0x286ef0),
+            enemy_box: Color::hex(0xdc2d23),
+            enemy_name: Color::hex(0xdc2d23),
+            friendly_box: Color::hex(0x286ef0),
+            friendly_name: Color::hex(0x286ef0),
         }
     }
 }
@@ -180,8 +185,12 @@ struct_with_serialize! {
         pub master: bool,
         pub player_enemy: EntityESPConfig,
         pub player_friendly: EntityESPConfig,
-        pub building_enemy: EntityESPConfig,
-        pub building_friendly: EntityESPConfig,
+        pub sentry_enemy: EntityESPConfig,
+        pub sentry_friendly: EntityESPConfig,
+        pub dispenser_enemy: EntityESPConfig,
+        pub dispenser_friendly: EntityESPConfig,
+        pub teleporter_enemy: EntityESPConfig,
+        pub teleporter_friendly: EntityESPConfig,
         pub aimbot_target: bool,
         pub conds: CondsDisplayConfig,
         pub ignore_invis: bool,
@@ -198,8 +207,12 @@ impl Default for ESPConfig {
             master: false,
             player_enemy: Default::default(),
             player_friendly: Default::default(),
-            building_enemy: Default::default(),
-            building_friendly: Default::default(),
+            sentry_enemy: Default::default(),
+            sentry_friendly: Default::default(),
+            dispenser_enemy: Default::default(),
+            dispenser_friendly: Default::default(),
+            teleporter_enemy: Default::default(),
+            teleporter_friendly: Default::default(),
             aimbot_target: false,
             conds: Default::default(),
             ignore_invis: false,
@@ -221,7 +234,8 @@ struct_with_serialize! {
         pub names: bool,
         /// How long until it's back while it's picked up
         pub timer: bool,
-        pub color: Color,
+        pub name_color: Color,
+        pub timer_color: Color,
     }
 }
 
@@ -230,7 +244,8 @@ impl PickupESPConfig {
         PickupESPConfig {
             names: false,
             timer: false,
-            color,
+            name_color: color,
+            timer_color: color,
         }
     }
 
@@ -402,6 +417,8 @@ impl Default for ChamsTargetConfig {
 struct_with_serialize! {
     #[derive(Clone, Copy)]
     pub struct ChamsLayerConfig {
+        /// An overlay in use, one that isn't is never drawn
+        pub enabled: bool,
         // Index into chams::MATERIALS
         pub material: usize,
         // Draw where the entity can be seen
@@ -416,6 +433,7 @@ struct_with_serialize! {
 impl Default for ChamsLayerConfig {
     fn default() -> Self {
         ChamsLayerConfig {
+            enabled: false,
             material: 0,
             visible: false,
             occluded: false,
@@ -427,7 +445,6 @@ impl Default for ChamsLayerConfig {
 
 /// Mutable access to one layer of a group
 pub struct ChamsLayerMut<'a> {
-    pub material: &'a mut usize,
     pub visible: &'a mut bool,
     pub occluded: &'a mut bool,
     pub visible_color: &'a mut Color,
@@ -437,7 +454,6 @@ pub struct ChamsLayerMut<'a> {
 impl ChamsLayerConfig {
     fn as_mut(&mut self) -> ChamsLayerMut<'_> {
         ChamsLayerMut {
-            material: &mut self.material,
             visible: &mut self.visible,
             occluded: &mut self.occluded,
             visible_color: &mut self.visible_color,
@@ -491,25 +507,30 @@ impl ChamsGroupConfig {
         }
     }
 
-    /// Every layer, bottom first
+    /// Every layer, bottom first. Overlays not in use have both passes off.
     pub fn layers(&self) -> [ChamsLayerConfig; Self::LAYERS] {
+        let overlay = |l: ChamsLayerConfig| ChamsLayerConfig {
+            visible: l.enabled && l.visible,
+            occluded: l.enabled && l.occluded,
+            ..l
+        };
         [
             ChamsLayerConfig {
+                enabled: true,
                 material: self.material,
                 visible: self.visible,
                 occluded: self.occluded,
                 visible_color: self.visible_color,
                 occluded_color: self.occluded_color,
             },
-            self.overlay1,
-            self.overlay2,
+            overlay(self.overlay1),
+            overlay(self.overlay2),
         ]
     }
 
     pub fn layer_mut(&mut self, index: usize) -> ChamsLayerMut<'_> {
         match index {
             0 => ChamsLayerMut {
-                material: &mut self.material,
                 visible: &mut self.visible,
                 occluded: &mut self.occluded,
                 visible_color: &mut self.visible_color,
@@ -605,18 +626,18 @@ struct_with_serialize! {
         pub aim_when_firing: bool,
         pub fov: i32,
         /// Narrow the field of view, and for projectiles raise the hit chance, the further away a
-        /// target is, from `close_range` to `far_range`. `fov` and the hit chance set apply up
-        /// close and far away respectively.
+        /// target is, from `close_range` to `far_range`. `fov` and each weapon's hit chance apply
+        /// up close and far away respectively.
         pub range_scale: bool,
         pub close_range: i32,
         pub far_range: i32,
         /// Field of view at `far_range` and beyond
         pub far_fov: i32,
-        /// Percent of the hit chance set a projectile shot needs at `close_range` and closer
+        /// Percent of the weapon's hit chance a projectile shot needs at `close_range` and closer
         pub close_hit_chance: i32,
         pub draw_fov: bool,
-        pub ignore_category: u8,
-        pub priority_category: u8,
+        pub ignore_category: usize,
+        pub priority_category: usize,
         pub disable_when_spectated: usize,
         pub ignore_invis: bool,
         pub melee: bool,
@@ -630,18 +651,10 @@ struct_with_serialize! {
         pub projectile: bool,
         /// How far ahead to simulate targets for projectiles, in milliseconds
         pub max_sim_time: i32,
-        /// Least chance in percent a projectile shot aimed by the key must have to land, 0 takes every shot.
-        /// The high one while `hit_chance_key` is on.
-        pub hit_chance: i32,
-        /// Key switching between `hit_chance` and `hit_chance_low`
-        pub hit_chance_key: KeyConfig,
-        pub hit_chance_low: i32,
-        /// Show which hit chance the key has on under the crosshair
-        pub hit_chance_indicator: bool,
+        /// Hit chance and waiting, for each projectile weapon
+        pub weapons: ProjectileWeaponsConfig,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
-        /// Hold fire on a target until our explosive already on its way to them lands
-        pub wait_for_shot: bool,
         pub auto_detonate: bool,
         pub draw_prediction: bool,
         /// Fired shots and where they land
@@ -662,6 +675,35 @@ struct_with_serialize! {
         pub aim_point_marker: usize,
         /// A notification and log line for each projectile shot, hit or miss
         pub shot_notifications: bool,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Default, Clone)]
+    pub struct ProjectileWeaponConfig {
+        /// Least chance in percent a shot aimed by the key must have to land, 0 takes every shot
+        pub hit_chance: i32,
+        /// Hold fire on a target until our explosive already on its way to them lands
+        pub wait_for_shot: bool,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Default, Clone)]
+    pub struct ProjectileWeaponsConfig {
+        pub rocket_launcher: ProjectileWeaponConfig,
+        pub direct_hit: ProjectileWeaponConfig,
+        pub cow_mangler: ProjectileWeaponConfig,
+        pub righteous_bison: ProjectileWeaponConfig,
+        pub pomson: ProjectileWeaponConfig,
+        pub grenade_launcher: ProjectileWeaponConfig,
+        pub loose_cannon: ProjectileWeaponConfig,
+        pub stickybomb_launcher: ProjectileWeaponConfig,
+        pub flare_gun: ProjectileWeaponConfig,
+        pub manmelter: ProjectileWeaponConfig,
+        pub huntsman: ProjectileWeaponConfig,
+        pub crossbow: ProjectileWeaponConfig,
+        pub rescue_ranger: ProjectileWeaponConfig,
     }
 }
 
@@ -702,12 +744,8 @@ impl Default for AimbotConfig {
             strafe_air: true,
             projectile: false,
             max_sim_time: 2000,
-            hit_chance: 0,
-            hit_chance_key: KeyConfig::default(),
-            hit_chance_low: 0,
-            hit_chance_indicator: false,
+            weapons: Default::default(),
             splash: true,
-            wait_for_shot: false,
             auto_detonate: false,
             draw_prediction: false,
             shot_path_color: Color::hex(0xffd000),

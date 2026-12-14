@@ -1,10 +1,9 @@
 use std::{
-    collections::HashMap,
     ffi::{CString, c_void},
     mem, ptr, slice,
     sync::{
-        LazyLock, Mutex, RwLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        RwLock,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -16,8 +15,7 @@ use nuklear_sys::{
 use crate::{
     Rect,
     context::Context,
-    flags::{EditFlags, LayoutFormat, PanelFlags, TextAlignment},
-    icon::Icon,
+    flags::{PanelFlags, TextAlignment},
     input::Input,
     style::{Color, Font, Palette},
 };
@@ -33,69 +31,9 @@ pub struct Scroll {
 static DO_DRAW: AtomicBool = AtomicBool::new(false);
 /// Palette last applied with `set_palette`, used by the custom widgets
 static PALETTE: RwLock<Option<Palette>> = RwLock::new(None);
-/// Hue, saturation, value and alpha for each color picker, plus the color they last produced.
-/// Kept here because black and greys can't be converted back to their hue and saturation.
-type Picker = (Color, [f32; 4]);
-
-static PICKERS: LazyLock<Mutex<HashMap<usize, Picker>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-/// Color the picker of the open `toggle_color_list` edits, keyed by its address
-static ACTIVE_SWATCH: AtomicUsize = AtomicUsize::new(0);
-
-/// Preview of one option in a `summary_combo` header
-#[derive(Clone, Copy)]
-pub enum Swatch {
-    /// Option is on, shown filled with its color
-    On(Color),
-    /// Option is off, shown as an empty outline
-    Off,
-}
-
-impl Swatch {
-    pub fn new(on: bool, color: Color) -> Self {
-        if on { Swatch::On(color) } else { Swatch::Off }
-    }
-}
-
-/// One row of a `toggle_color_list`
-pub struct ToggleColor<'a> {
-    pub label: &'a str,
-    /// Checkbox for the row, `None` for a plain label
-    pub on: Option<&'a mut bool>,
-    /// Color for the row, shown only while `on` is set
-    pub color: Option<&'a mut Color>,
-}
-
-impl<'a> ToggleColor<'a> {
-    pub fn new(label: &'a str, on: &'a mut bool, color: Option<&'a mut Color>) -> Self {
-        ToggleColor {
-            label,
-            on: Some(on),
-            color,
-        }
-    }
-
-    pub fn color(label: &'a str, color: &'a mut Color) -> Self {
-        ToggleColor {
-            label,
-            on: None,
-            color: Some(color),
-        }
-    }
-
-    fn shows_color(&self) -> bool {
-        self.color.is_some() && self.on.as_deref().is_none_or(|on| *on)
-    }
-
-    fn key(&self) -> Option<usize> {
-        self.color.as_deref().map(|c| c as *const Color as usize)
-    }
-}
-
 pub struct Nuklear {
     window: *mut SDL_Window,
-    context: &'static Context,
+    pub(crate) context: &'static Context,
 }
 
 impl Nuklear {
@@ -166,12 +104,6 @@ impl Nuklear {
         self
     }
 
-    pub fn label<T: Into<Vec<u8>>>(&self, text: T, alignment: TextAlignment) -> &Self {
-        self.context
-            .label(CString::new(text).unwrap(), alignment as u32);
-        self
-    }
-
     pub fn colored_label<T: Into<Vec<u8>>>(
         &self,
         text: T,
@@ -194,22 +126,6 @@ impl Nuklear {
         self
     }
 
-    pub fn button_label<T: Into<Vec<u8>>>(&self, label: T) -> bool {
-        self.context.button_label(CString::new(label).unwrap())
-    }
-
-    pub fn slider_int(&self, min: i32, val: *mut i32, max: i32, step: i32) -> &Self {
-        self.context.slider_int(min, val, max, step);
-        self
-    }
-
-    pub fn horizontal_separator(&self, thickness: f32) -> &Self {
-        let c = self.palette().map_or(Color::hex(0x505050), |p| p.border);
-        self.row_dynamic(thickness, 1);
-        self.context.rule_horizontal(c.r, c.g, c.b, c.a, 0);
-        self
-    }
-
     /// Bounds of the current window, call between `begin` and `end`.
     pub fn window_get_bounds(&self) -> Rect {
         self.context.window_get_bounds().into()
@@ -217,62 +133,6 @@ impl Nuklear {
 
     pub fn get_content_region(&self) -> (f32, f32) {
         self.context.window_get_content_region()
-    }
-
-    pub fn group_begin<T: Into<Vec<u8>>>(&self, title: T, flags: PanelFlags) -> bool {
-        self.context
-            .group_begin(CString::new(title).unwrap(), flags.bits())
-    }
-
-    /// Like `group_begin`, but the scroll offset lives in `scroll` so the caller can read and
-    /// set it. Nuklear keeps a pointer to `scroll` until `group_end`, so it must not move or be
-    /// dropped before then.
-    pub fn group_scrolled_begin<T: Into<Vec<u8>>>(
-        &self,
-        title: T,
-        flags: PanelFlags,
-        scroll: &mut Scroll,
-    ) -> bool {
-        self.context.group_scrolled_begin(
-            CString::new(title).unwrap(),
-            (scroll as *mut Scroll).cast(),
-            flags.bits(),
-        )
-    }
-
-    pub fn layout_row_begin(&self, fmt: LayoutFormat, row_height: f32, cols: i32) -> &Self {
-        self.context.layout_row_begin(fmt as u32, row_height, cols);
-        self
-    }
-
-    pub fn layout_row_push(&self, width: f32) -> &Self {
-        self.context.layout_row_push(width);
-        self
-    }
-
-    pub fn layout_row_end(&self) -> &Self {
-        self.context.layout_row_end();
-        self
-    }
-
-    pub fn group_end(&self) {
-        self.context.group_end();
-    }
-
-    pub fn selectable_label<T: Into<Vec<u8>>>(
-        &self,
-        label: T,
-        align: TextAlignment,
-        selected: *mut i32,
-    ) -> bool {
-        self.context
-            .selectable_label(CString::new(label).unwrap(), align as u32, selected)
-    }
-
-    pub fn edit_string(&self, flags: EditFlags, buffer: *mut i8, max: i32) -> &Self {
-        self.context
-            .edit_string_zero_terminated(flags.bits(), buffer, max);
-        self
     }
 
     pub fn end(&self) {
@@ -361,181 +221,10 @@ impl Nuklear {
         self
     }
 
-    pub fn multi_select_combo(&self, items: &[&str], selected: &mut [&mut bool]) -> &Self {
-        assert_eq!(items.len(), selected.len());
-
-        let names: Vec<&str> = items
-            .iter()
-            .zip(selected.iter())
-            .filter_map(|(item, s)| (**s).then_some(*item))
-            .collect();
-        let header = self.list_preview(&names, self.context.combo_label_width());
-        let bounds = self.context.widget_bounds();
-
-        if self
-            .context
-            .combo_begin_label(CString::new(header).unwrap())
-        {
-            for (i, item) in items.iter().enumerate() {
-                let mut selected_i32 = if *selected[i] { 1 } else { 0 };
-                self.context.row_dynamic(25.0, 1);
-                self.context.selectable_label(
-                    CString::new(*item).unwrap(),
-                    TextAlignment::CENTER as u32,
-                    &mut selected_i32,
-                );
-                *selected[i] = selected_i32 != 0;
-            }
-            self.context.combo_end();
-        }
-        self.combo_chevron(bounds);
-
-        self
-    }
-
-    /// Combo whose header lists `names` followed by `swatches`, with `body` drawn in its popup.
-    /// The popup is at least `width` wide.
-    pub fn summary_combo(
-        &self,
-        names: &[&str],
-        swatches: &[Swatch],
-        width: f32,
-        body: impl FnOnce(&Self),
-    ) -> &Self {
-        let header = self.context.widget_bounds();
-        let avail =
-            self.context.combo_label_width() - self.context.combo_swatches_width(swatches.len());
-        let text = self.list_preview(names, avail);
-
-        if self
-            .context
-            .combo_begin_label_sized(CString::new(text).unwrap(), width, 800.0)
-        {
-            body(self);
-            self.context.combo_end();
-        }
-
-        // Drawn after the popup is done so they land on the window, under the popup
-        self.combo_chevron(header);
-        if let Some(p) = self.palette() {
-            let swatches: Vec<Option<Color>> = swatches
-                .iter()
-                .map(|s| match s {
-                    Swatch::On(c) => Some(*c),
-                    Swatch::Off => None,
-                })
-                .collect();
-            self.context.combo_swatches(header, &swatches, &p);
-        }
-        self
-    }
-
-    /// Arrow for a combo whose header was at `header`, drawn after the combo so an open popup
-    /// stays on top of it
     fn combo_chevron(&self, header: nuklear_sys::nk_rect) {
         if let Some(p) = self.palette() {
             self.context.combo_chevron(header, &p);
         }
-    }
-
-    /// Selectable labels laid out `cols` to a row, `selected` is the index of the chosen one
-    pub fn select_grid(&self, items: &[&str], selected: &mut usize, cols: usize) -> &Self {
-        for (i, item) in items.iter().enumerate() {
-            if i % cols == 0 {
-                self.context.row_dynamic(24.0, cols as i32);
-            }
-            let mut sel = (*selected == i) as i32;
-            self.context.selectable_label(
-                CString::new(*item).unwrap(),
-                TextAlignment::CENTER as u32,
-                &mut sel,
-            );
-            if sel != 0 {
-                *selected = i;
-            }
-        }
-        self
-    }
-
-    /// Rows of checkboxes, each with a swatch of its color while checked, and one color picker
-    /// below them for the swatch last clicked
-    pub fn toggle_color_list(&self, items: &mut [ToggleColor]) -> &Self {
-        const ROW: f32 = 24.0;
-        const SWATCH_W: f32 = 40.0;
-        const PICKER_H: f32 = 150.0;
-
-        let palette = self.palette();
-        let mut active = ACTIVE_SWATCH.load(Ordering::Relaxed);
-        for item in items.iter_mut() {
-            self.context.row_fill_then_static(ROW, SWATCH_W);
-            match item.on.as_deref_mut() {
-                Some(on) => {
-                    self.checkbox(item.label, on);
-                }
-                None => {
-                    self.label(item.label, TextAlignment::LEFT);
-                }
-            }
-            match (item.shows_color(), item.color.as_deref(), &palette) {
-                (true, Some(color), Some(p)) => {
-                    let key = color as *const Color as usize;
-                    if self.context.swatch_button(*color, key == active, p) {
-                        active = key;
-                    }
-                }
-                _ => {
-                    self.spacing(1);
-                }
-            }
-        }
-
-        // Fall back to the first visible color when the active one is hidden or elsewhere
-        let mut shown = items
-            .iter()
-            .filter(|i| i.shows_color())
-            .filter_map(|i| i.key());
-        let first = shown.next();
-        let target = if first == Some(active) || shown.any(|k| k == active) {
-            Some(active)
-        } else {
-            first
-        };
-        let Some(target_key) = target else {
-            return self;
-        };
-        ACTIVE_SWATCH.store(target_key, Ordering::Relaxed);
-
-        if let Some(color) = items
-            .iter_mut()
-            .find(|i| i.key() == Some(target_key))
-            .and_then(|i| i.color.as_deref_mut())
-        {
-            self.context.row_dynamic(PICKER_H, 1);
-            self.color_picker(color);
-        }
-        self
-    }
-
-    /// Comma separated list of `names` that fits in `avail` pixels, e.g. "Boxes, Names".
-    /// Trailing names that don't fit are summarized as "+N".
-    fn list_preview(&self, names: &[&str], avail: f32) -> String {
-        if names.is_empty() {
-            return "None".to_string();
-        }
-
-        let fits = |s: &str| self.context.text_width(s) <= avail;
-
-        let all = names.join(", ");
-        if fits(&all) {
-            return all;
-        }
-        for shown in (1..names.len()).rev() {
-            let text = format!("{}, +{}", names[..shown].join(", "), names.len() - shown);
-            if fits(&text) {
-                return text;
-            }
-        }
-        format!("{} selected", names.len())
     }
 
     pub fn window_set_bounds(&self, window: &str, rect: Rect) {
@@ -560,96 +249,6 @@ impl Nuklear {
         self.context.set_font(font);
     }
 
-    /// Draw everything until `pop_font` with `font`
-    pub fn push_font(&self, font: Font) {
-        self.context.push_font(font);
-    }
-
-    pub fn pop_font(&self) {
-        self.context.pop_font();
-    }
-
-    /// Skip `cols` slots of the current row
-    pub fn spacing(&self, cols: i32) -> &Self {
-        self.context.spacing(cols);
-        self
-    }
-
-    /// Label in the theme's dimmed text color
-    pub fn dim_label<T: Into<Vec<u8>>>(&self, text: T, alignment: TextAlignment) -> &Self {
-        match self.palette() {
-            Some(p) => {
-                let c = p.text_dim;
-                self.colored_label(text, alignment, c.r, c.g, c.b, c.a)
-            }
-            None => self.label(text, alignment),
-        }
-    }
-
-    /// Bold uppercase heading in the accent color with a rule under it. Pass `first = false`
-    /// to leave a gap above it so sections read as separate blocks.
-    pub fn section(&self, title: &str, first: bool) -> &Self {
-        self.section_impl(title, first, None);
-        self
-    }
-
-    /// `section` with a small icon button at the right end of the heading. Returns whether the
-    /// button was clicked.
-    pub fn section_with_icon(&self, title: &str, first: bool, icon: Icon) -> bool {
-        self.section_impl(title, first, Some(icon))
-    }
-
-    fn section_impl(&self, title: &str, first: bool, icon: Option<Icon>) -> bool {
-        const HEIGHT: f32 = 16.0;
-
-        let p = self.palette();
-        if !first {
-            self.row_dynamic(16.0, 1).spacing(1);
-        }
-        self.context.push_heading_font();
-        if icon.is_some() {
-            self.context.row_fill_then_static(HEIGHT, HEIGHT);
-        } else {
-            self.row_dynamic(HEIGHT, 1);
-        }
-        match p {
-            Some(p) => {
-                let c = p.accent;
-                self.colored_label(
-                    title.to_uppercase(),
-                    TextAlignment::LEFT,
-                    c.r,
-                    c.g,
-                    c.b,
-                    c.a,
-                );
-            }
-            None => {
-                self.label(title.to_uppercase(), TextAlignment::LEFT);
-            }
-        }
-        self.context.pop_font();
-        let clicked = match (icon, p) {
-            (Some(icon), Some(p)) => self.context.icon_button(icon, &p),
-            (Some(_), None) => self.button_label("R"),
-            (None, _) => false,
-        };
-        let rule = p.map_or(Color::hex(0x505050), |p| p.border);
-        self.row_dynamic(1.0, 1);
-        self.context.fill_slot(rule);
-        clicked
-    }
-
-    /// Flat left aligned navigation button, highlighted with an accent bar when `active`
-    pub fn nav_button<T: Into<Vec<u8>>>(&self, label: T, active: bool) -> bool {
-        match self.palette() {
-            Some(p) => self
-                .context
-                .nav_button(CString::new(label).unwrap(), active, &p),
-            None => self.button_label(label),
-        }
-    }
-
     /// Row of tabs, one per item, `selected` is the index of the active tab
     pub fn tab_bar(&self, items: &[&str], selected: &mut usize) -> &Self {
         self.context.row_dynamic(28.0, items.len() as i32);
@@ -663,62 +262,6 @@ impl Nuklear {
             if clicked {
                 *selected = i;
             }
-        }
-        self
-    }
-
-    /// Padding for groups begun until `pop_group_padding`. Nuklear reads it while laying out
-    /// every row, so pop it only after the group's `group_end`.
-    pub fn push_group_padding(&self, x: f32, y: f32) {
-        self.context.push_group_padding(x, y);
-    }
-
-    pub fn pop_group_padding(&self) {
-        self.context.pop_vec2();
-    }
-
-    /// `group_begin` with its own background color, e.g. for a sidebar
-    pub fn group_begin_bg<T: Into<Vec<u8>>>(&self, title: T, flags: PanelFlags, bg: Color) -> bool {
-        self.context
-            .group_begin_bg(CString::new(title).unwrap(), flags.bits(), bg)
-    }
-
-    pub fn tree_push<T: Into<Vec<u8>>>(&self, title: T) -> bool {
-        self.context.tree_push(CString::new(title).unwrap())
-    }
-
-    pub fn tree_pop(&self) {
-        self.context.tree_pop();
-    }
-
-    /// Swatch of `color` that opens a color picker when clicked
-    pub fn color_combo(&self, color: &mut Color) -> &Self {
-        const PICKER_H: f32 = 200.0;
-        let header = self.context.widget_bounds();
-
-        if self
-            .context
-            .combo_begin_color(*color, 240.0, PICKER_H + 24.0)
-        {
-            self.context.row_dynamic(PICKER_H, 1);
-            self.color_picker(color);
-            self.context.combo_end();
-        }
-        self.combo_chevron(header);
-        self
-    }
-
-    pub fn color_picker(&self, color: &mut Color) -> &Self {
-        // Keyed by the address of the color being edited, which lives in the config
-        let key = color as *const Color as usize;
-        let mut pickers = PICKERS.lock().unwrap();
-        let (last, hsva) = pickers.entry(key).or_insert((*color, color.to_hsva()));
-        // Changed from elsewhere, e.g. a configuration was loaded
-        if *last != *color {
-            (*last, *hsva) = (*color, color.to_hsva());
-        }
-        if let Some(new) = self.context.color_picker(hsva) {
-            (*last, *color) = (new, new);
         }
         self
     }

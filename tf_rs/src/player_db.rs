@@ -59,13 +59,14 @@ impl PlayerCategory {
         }
     }
 
-    pub fn next(self) -> Self {
-        match self {
-            PlayerCategory::None => PlayerCategory::Category1,
-            PlayerCategory::Category1 => PlayerCategory::Category2,
-            PlayerCategory::Category2 => PlayerCategory::Category3,
-            PlayerCategory::Category3 => PlayerCategory::Category4,
-            PlayerCategory::Category4 => PlayerCategory::None,
+    /// The category `index` returns, None for anything else
+    pub fn from_index(index: usize) -> Self {
+        match index {
+            1 => PlayerCategory::Category1,
+            2 => PlayerCategory::Category2,
+            3 => PlayerCategory::Category3,
+            4 => PlayerCategory::Category4,
+            _ => PlayerCategory::None,
         }
     }
 

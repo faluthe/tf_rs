@@ -154,12 +154,12 @@ pub fn middle(entity: &Entity) -> Vec3 {
 }
 
 /// Category of player `index` in the player list
-fn player_category(index: i32) -> u8 {
+fn player_category(index: i32) -> usize {
     let info = Interfaces::engine_client().get_player_info(index);
     let guid = str::from_utf8(&info.guid)
         .unwrap_or("")
         .trim_end_matches('\0');
-    player_db::get(guid).index()
+    player_db::get(guid).index() as usize
 }
 
 /// The enemies inside the field of view, ranked nearest the crosshair for their range with the
@@ -267,7 +267,7 @@ pub fn fov_at(aim: &AimbotConfig, distance: f32) -> f32 {
     close + (far - close) * range_share(aim, distance)
 }
 
-/// Share of the hit chance set that a projectile shot at a target `distance` away needs
+/// Share of the weapon's hit chance that a projectile shot at a target `distance` away needs
 pub fn hit_chance_scale(aim: &AimbotConfig, distance: f32) -> f32 {
     if !aim.range_scale {
         return 1.0;
