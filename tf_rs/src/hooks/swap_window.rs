@@ -4,7 +4,10 @@ use nuklear::Nuklear;
 
 use crate::{
     config::Config,
-    features::{menu, notifications, preview, shot_feed, spectator_list, theme},
+    features::{
+        menu, notifications, preview, projectile::ProjectileWeapon, shot_feed, spectator_list,
+        theme,
+    },
     globals::Globals,
     helpers,
     hooks::Hooks,
@@ -20,14 +23,20 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
 
     theme::apply(&nuklear);
 
+    let in_game = Interfaces::engine_client().is_in_game();
+    let localplayer = in_game.then(helpers::get_localplayer).flatten();
+    let held = localplayer
+        .filter(|p| !p.is_dead())
+        .and_then(|p| p.active_weapon())
+        .and_then(|w| ProjectileWeapon::of(&w));
+
     if Nuklear::should_draw() {
-        menu::draw(&nuklear);
+        menu::draw(&nuklear, held);
     } else {
+        menu::hide();
         preview::hide();
     }
 
-    let in_game = Interfaces::engine_client().is_in_game();
-    let localplayer = in_game.then(helpers::get_localplayer).flatten();
     shot_feed::frame();
     let (notifications_moved, is_spectated) = {
         let config = Config::read();

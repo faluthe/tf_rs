@@ -296,6 +296,12 @@ pub fn weapon() -> ProjectileWeapon {
     ProjectileWeapon::ALL[WEAPON.load(Ordering::Relaxed)]
 }
 
+/// Have the weapons card show `weapon`
+pub fn select_weapon(weapon: ProjectileWeapon) {
+    let i = ProjectileWeapon::ALL.iter().position(|w| *w == weapon);
+    WEAPON.store(i.unwrap_or(0), Ordering::Relaxed);
+}
+
 /// Settings of the weapon the weapons card shows
 pub fn weapon_settings(config: &mut Config) -> &mut ProjectileWeaponConfig {
     weapon().settings_mut(&mut config.aimbot.weapons)

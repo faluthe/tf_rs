@@ -18,7 +18,7 @@ use nuklear::{
     kit::metrics::*,
 };
 
-use crate::config::Config;
+use crate::{config::Config, features::projectile::ProjectileWeapon};
 use model::{Card, Row, Sub, Tab};
 
 const TITLE: &str = "TF_RS";
@@ -53,6 +53,8 @@ pub struct Ui {
     search: [u8; SEARCH_LEN],
     scroll: Scroll,
     rows: rows::RowState,
+    /// Whether the menu was drawn last frame
+    shown: bool,
 }
 
 impl Default for Ui {
@@ -64,6 +66,7 @@ impl Default for Ui {
             search: [0; SEARCH_LEN],
             scroll: Scroll { x: 0, y: 0 },
             rows: Default::default(),
+            shown: false,
         }
     }
 }
@@ -185,10 +188,24 @@ fn search_view<'a>(tabs: &'a [Tab], query: &str, config: &mut Config) -> Vec<Blo
     }]
 }
 
-pub fn draw(nk: &Nuklear) {
+/// Note the menu is closed, for when it next opens
+pub fn hide() {
+    if let Some(ui) = UI.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        ui.shown = false;
+    }
+}
+
+/// Draw the menu, showing `held` in the weapons card if it was closed until now
+pub fn draw(nk: &Nuklear, held: Option<ProjectileWeapon>) {
     let mut bounds = MENU_BOUNDS.lock().unwrap_or_else(|e| e.into_inner());
     let mut guard = UI.lock().unwrap_or_else(|e| e.into_inner());
     let ui = guard.get_or_insert_with(Ui::default);
+    if !ui.shown
+        && let Some(weapon) = held
+    {
+        rows::select_weapon(weapon);
+    }
+    ui.shown = true;
     let tabs = &*TABS;
     let mut config = Config::write();
     let p = palette(nk);
