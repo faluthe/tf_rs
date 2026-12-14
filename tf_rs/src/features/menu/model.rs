@@ -145,6 +145,8 @@ pub struct Row {
     pub kind: Kind,
     /// Indented, and dimmed and locked while this is off
     pub dep: Option<Test>,
+    /// Left out of its card while this is off
+    pub show: Option<Test>,
 }
 
 pub struct Card {
@@ -189,6 +191,7 @@ pub fn toggle(label: &'static str, on: Get<bool>) -> Row {
             key: None,
         },
         dep: None,
+        show: None,
     }
 }
 
@@ -201,6 +204,7 @@ pub fn toggle_color(label: &'static str, on: Get<bool>, color: Get<Color>) -> Ro
             key: None,
         },
         dep: None,
+        show: None,
     }
 }
 
@@ -218,6 +222,7 @@ pub fn toggle_key(
             key: Some(Key { key, editing }),
         },
         dep: None,
+        show: None,
     }
 }
 
@@ -239,6 +244,7 @@ pub fn slider(
             unit,
         },
         dep: None,
+        show: None,
     }
 }
 
@@ -251,6 +257,7 @@ pub fn select(label: &'static str, value: Get<usize>, options: &'static [&'stati
             changed: None,
         },
         dep: None,
+        show: None,
     }
 }
 
@@ -259,6 +266,7 @@ pub fn swatch(label: &'static str, color: Get<Color>) -> Row {
         label: Label::Static(label),
         kind: Kind::Swatch { color },
         dep: None,
+        show: None,
     }
 }
 
@@ -270,6 +278,7 @@ pub fn chams(label: &'static str, group: Get<ChamsGroupConfig>) -> Row {
             first_person: false,
         },
         dep: None,
+        show: None,
     }
 }
 
@@ -282,6 +291,7 @@ pub fn custom(
         label: Label::Static(label),
         kind: Kind::Custom(Custom { height, draw }),
         dep: None,
+        show: None,
     }
 }
 
@@ -311,6 +321,7 @@ pub fn multi(label: &'static str, items: Vec<MultiItem>) -> Row {
             items,
         }),
         dep: None,
+        show: None,
     }
 }
 
@@ -319,6 +330,14 @@ impl Row {
     pub fn dep(self, dep: Test) -> Row {
         Row {
             dep: Some(dep),
+            ..self
+        }
+    }
+
+    /// Leave the row out of its card while `show` is off
+    pub fn show(self, show: Test) -> Row {
+        Row {
+            show: Some(show),
             ..self
         }
     }

@@ -110,6 +110,10 @@ struct BlockView<'a> {
     ratio: f32,
 }
 
+fn shown(row: &Row, config: &Config) -> bool {
+    row.show.is_none_or(|s| s(config))
+}
+
 fn sub_gate(sub: &Sub, config: &mut Config) -> bool {
     sub.master.is_none_or(|m| *m(config))
 }
@@ -126,7 +130,7 @@ fn sub_view<'a>(sub: &'a Sub, config: &mut Config) -> Vec<BlockView<'a>> {
                     col.iter()
                         .map(|card| CardView {
                             card,
-                            rows: card.rows.iter().collect(),
+                            rows: card.rows.iter().filter(|r| shown(r, config)).collect(),
                             title: Cow::Borrowed(card.title),
                             gate,
                         })
@@ -146,11 +150,13 @@ fn search_view<'a>(tabs: &'a [Tab], query: &str, config: &mut Config) -> Vec<Blo
             let gate = sub_gate(sub, config);
             for card in sub.blocks.iter().flat_map(|b| &b.cols).flatten() {
                 let rows: Vec<&Row> = if card.title.to_lowercase().contains(query) {
-                    card.rows.iter().collect()
+                    card.rows.iter().filter(|r| shown(r, config)).collect()
                 } else {
                     card.rows
                         .iter()
-                        .filter(|r| r.label.text(config).to_lowercase().contains(query))
+                        .filter(|r| {
+                            shown(r, config) && r.label.text(config).to_lowercase().contains(query)
+                        })
                         .collect()
                 };
                 if rows.is_empty() {

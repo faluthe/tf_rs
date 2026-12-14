@@ -1,6 +1,8 @@
 //! Rows drawn by their own code: players, category names, configurations, the session and
 //! the log
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use log::{Level, LevelFilter};
 use nuklear::{Align, Color, Nuklear, Rect, Scroll, Strip, TextFont, kit::metrics::*};
 
@@ -11,7 +13,8 @@ use super::{
     render::color_swatch,
 };
 use crate::{
-    config::Config,
+    config::{Config, ProjectileWeaponConfig},
+    features::projectile::ProjectileWeapon,
     globals::Globals,
     interfaces::Interfaces,
     logger,
@@ -26,6 +29,8 @@ const LIST_ROW_H: f32 = 24.0;
 /// Height of a team's name over its players
 const TEAM_HEAD_H: f32 = 20.0;
 const CATEGORY_W: f32 = 110.0;
+/// Width of the weapon dropdown, wide enough for the longest weapon name
+const WEAPON_SELECT_W: f32 = 170.0;
 const LOG_LINE_H: f32 = 18.0;
 const LOG_PAD: f32 = 6.0;
 /// Text fields hold this many bytes, the last one ends the string
@@ -281,6 +286,30 @@ pub fn new_config(nk: &Nuklear, config: &mut Config, r: Rect, ui: &mut Ui) {
     Config::refresh_configs();
     ui.rows.current = name;
     ui.rows.new_config = [0; NAME_LEN];
+}
+
+/// Place in `ProjectileWeapon::ALL` of the weapon the weapons card shows
+static WEAPON: AtomicUsize = AtomicUsize::new(0);
+
+/// Weapon the weapons card shows
+pub fn weapon() -> ProjectileWeapon {
+    ProjectileWeapon::ALL[WEAPON.load(Ordering::Relaxed)]
+}
+
+/// Settings of the weapon the weapons card shows
+pub fn weapon_settings(config: &mut Config) -> &mut ProjectileWeaponConfig {
+    weapon().settings_mut(&mut config.aimbot.weapons)
+}
+
+pub fn weapon_select(nk: &Nuklear, _: &mut Config, r: Rect, _: &mut Ui) {
+    let p = super::palette(nk);
+    let mut s = Strip::new(r);
+    let names = ProjectileWeapon::ALL.map(|w| w.name());
+    let mut i = WEAPON.load(Ordering::Relaxed);
+    if nk.select(s.right(WEAPON_SELECT_W), &names, &mut i) {
+        WEAPON.store(i, Ordering::Relaxed);
+    }
+    nk.text(s.rest(), "Weapon", TextFont::Body, p.text, Align::Left);
 }
 
 pub fn unload(nk: &Nuklear, _: &mut Config, r: Rect, _: &mut Ui) {

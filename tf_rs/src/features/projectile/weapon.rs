@@ -225,6 +225,22 @@ pub enum ProjectileWeapon {
 }
 
 impl ProjectileWeapon {
+    pub const ALL: [ProjectileWeapon; 13] = [
+        Self::RocketLauncher,
+        Self::DirectHit,
+        Self::CowMangler,
+        Self::RighteousBison,
+        Self::Pomson,
+        Self::GrenadeLauncher,
+        Self::LooseCannon,
+        Self::StickybombLauncher,
+        Self::FlareGun,
+        Self::Manmelter,
+        Self::Huntsman,
+        Self::Crossbow,
+        Self::RescueRanger,
+    ];
+
     pub fn of(weapon: &Weapon) -> Option<ProjectileWeapon> {
         Some(match weapon.weapon_class() {
             WeaponClass::Rocketlauncher => Self::RocketLauncher,
@@ -257,6 +273,24 @@ impl ProjectileWeapon {
         )
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::RocketLauncher => "Rocket launcher",
+            Self::DirectHit => "Direct Hit",
+            Self::CowMangler => "Cow Mangler",
+            Self::RighteousBison => "Righteous Bison",
+            Self::Pomson => "Pomson",
+            Self::GrenadeLauncher => "Grenade launcher",
+            Self::LooseCannon => "Loose Cannon",
+            Self::StickybombLauncher => "Stickybomb launcher",
+            Self::FlareGun => "Flare gun",
+            Self::Manmelter => "Manmelter",
+            Self::Huntsman => "Huntsman",
+            Self::Crossbow => "Crusader's Crossbow",
+            Self::RescueRanger => "Rescue Ranger",
+        }
+    }
+
     pub fn settings(self, weapons: &ProjectileWeaponsConfig) -> &ProjectileWeaponConfig {
         match self {
             Self::RocketLauncher => &weapons.rocket_launcher,
@@ -272,6 +306,27 @@ impl ProjectileWeapon {
             Self::Huntsman => &weapons.huntsman,
             Self::Crossbow => &weapons.crossbow,
             Self::RescueRanger => &weapons.rescue_ranger,
+        }
+    }
+
+    pub fn settings_mut(
+        self,
+        weapons: &mut ProjectileWeaponsConfig,
+    ) -> &mut ProjectileWeaponConfig {
+        match self {
+            Self::RocketLauncher => &mut weapons.rocket_launcher,
+            Self::DirectHit => &mut weapons.direct_hit,
+            Self::CowMangler => &mut weapons.cow_mangler,
+            Self::RighteousBison => &mut weapons.righteous_bison,
+            Self::Pomson => &mut weapons.pomson,
+            Self::GrenadeLauncher => &mut weapons.grenade_launcher,
+            Self::LooseCannon => &mut weapons.loose_cannon,
+            Self::StickybombLauncher => &mut weapons.stickybomb_launcher,
+            Self::FlareGun => &mut weapons.flare_gun,
+            Self::Manmelter => &mut weapons.manmelter,
+            Self::Huntsman => &mut weapons.huntsman,
+            Self::Crossbow => &mut weapons.crossbow,
+            Self::RescueRanger => &mut weapons.rescue_ranger,
         }
     }
 }

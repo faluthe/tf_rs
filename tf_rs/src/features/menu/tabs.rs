@@ -81,20 +81,6 @@ macro_rules! building {
     };
 }
 
-/// Hit chance slider of one projectile weapon
-macro_rules! hit_chance {
-    ($label:literal, $weapon:ident) => {
-        slider(
-            $label,
-            get!(aimbot.weapons.$weapon.hit_chance),
-            0,
-            95,
-            5,
-            "%",
-        )
-    };
-}
-
 fn chams_categories() -> Vec<Row> {
     vec![
         chams("", get!(esp.chams.category1)).label_dyn(|_| category(0)),
@@ -223,21 +209,17 @@ fn aimbot() -> Tab {
                 .master(get!(aimbot.projectile))
                 .gate(aim),
                 Card::new(
-                    "Hit chance",
+                    "Weapons",
                     vec![
-                        hit_chance!("Rocket launcher", rocket_launcher),
-                        hit_chance!("Direct Hit", direct_hit),
-                        hit_chance!("Cow Mangler", cow_mangler),
-                        hit_chance!("Righteous Bison", righteous_bison),
-                        hit_chance!("Pomson", pomson),
-                        hit_chance!("Grenade launcher", grenade_launcher),
-                        hit_chance!("Loose Cannon", loose_cannon),
-                        hit_chance!("Stickybomb launcher", stickybomb_launcher),
-                        hit_chance!("Flare gun", flare_gun),
-                        hit_chance!("Manmelter", manmelter),
-                        hit_chance!("Huntsman", huntsman),
-                        hit_chance!("Crusader's Crossbow", crossbow),
-                        hit_chance!("Rescue Ranger", rescue_ranger),
+                        custom("Weapon", |_, _| ROW_H, rows::weapon_select),
+                        slider(
+                            "Hit chance",
+                            |c| &mut rows::weapon_settings(c).hit_chance,
+                            0,
+                            95,
+                            5,
+                            "%",
+                        ),
                         slider(
                             "Close hit chance",
                             get!(aimbot.close_hit_chance),
@@ -247,40 +229,16 @@ fn aimbot() -> Tab {
                             "% of set",
                         )
                         .dep(range),
+                        toggle("Wait for previous shot", |c| {
+                            &mut rows::weapon_settings(c).wait_for_shot
+                        })
+                        .show(|_| rows::weapon().throws()),
                     ],
                 )
                 .gate(aim)
                 .gate(projectile),
             ],
             vec![
-                Card::new(
-                    "Wait for previous shot",
-                    vec![
-                        toggle(
-                            "Rocket launcher",
-                            get!(aimbot.weapons.rocket_launcher.wait_for_shot),
-                        ),
-                        toggle("Direct Hit", get!(aimbot.weapons.direct_hit.wait_for_shot)),
-                        toggle(
-                            "Cow Mangler",
-                            get!(aimbot.weapons.cow_mangler.wait_for_shot),
-                        ),
-                        toggle(
-                            "Grenade launcher",
-                            get!(aimbot.weapons.grenade_launcher.wait_for_shot),
-                        ),
-                        toggle(
-                            "Loose Cannon",
-                            get!(aimbot.weapons.loose_cannon.wait_for_shot),
-                        ),
-                        toggle(
-                            "Stickybomb launcher",
-                            get!(aimbot.weapons.stickybomb_launcher.wait_for_shot),
-                        ),
-                    ],
-                )
-                .gate(aim)
-                .gate(projectile),
                 Card::new(
                     "Movement prediction",
                     vec![
@@ -387,6 +345,7 @@ fn visuals() -> Tab {
             ],
         },
         dep: None,
+        show: None,
     };
     let esp = Sub::new(
         "ESP",
@@ -506,6 +465,7 @@ fn visuals() -> Tab {
                                 target: get!(esp.chams.aimbot_target),
                             },
                             dep: None,
+                            show: None,
                         },
                         chams("Teammates", get!(esp.chams.friendly)),
                         chams("Local player", get!(esp.chams.local)),

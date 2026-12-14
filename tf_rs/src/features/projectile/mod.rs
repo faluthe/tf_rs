@@ -33,7 +33,7 @@ use weapon::{ProjectileInfo, charge_time, weapon_info};
 
 pub use calibrate::observe as observe_targets;
 pub use tracking::{forget_projectiles, our_projectiles};
-pub use weapon::is_projectile_weapon;
+pub use weapon::{ProjectileWeapon, is_projectile_weapon};
 
 /// Seconds of flight drawn along the view, enough to cross any map
 const VIEW_PATH_TIME: f32 = 3.0;
