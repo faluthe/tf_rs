@@ -111,17 +111,18 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
     let label = row.label.text(config);
     let mut s = Strip::new(r);
     match &row.kind {
-        Kind::Toggle { on, color, key } => {
-            if let Some(k) = key {
-                let kc = (k.key)(config);
-                let name = Nuklear::key_name(kc.code, kc.is_mouse_button);
-                let mut g = Globals::write();
-                let editing = (k.editing)(&mut g);
-                let w = nk.keybind_width(if *editing { "..." } else { &name });
-                if nk.keybind(s.right(w), &name, *editing, *on(config)) {
-                    *editing = !*editing;
-                }
+        Kind::Bind(bind) => {
+            let key = bind.key_mut(config);
+            let name = Nuklear::key_name(key.code, key.is_mouse_button);
+            let mut g = Globals::write();
+            let editing = g.editing_bind == Some(*bind);
+            let w = nk.keybind_width(if editing { "..." } else { &name });
+            if nk.keybind(s.right(w), &name, editing, key.use_key) {
+                g.editing_bind = (!editing).then_some(*bind);
             }
+            nk.check(s.rest(), &label, &mut key.use_key);
+        }
+        Kind::Toggle { on, color } => {
             if let Some(c) = color {
                 let target = ColorTarget::Field(*c);
                 color_swatch(nk, s.right(SWATCH_W), target, &label, 0, config, ui);

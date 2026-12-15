@@ -4,6 +4,7 @@ use nuklear::{Input, Nuklear, SDL_Scancode};
 
 use crate::{
     config::{Config, KeyConfig},
+    features::binds,
     globals::Globals,
     hooks::Hooks,
     interfaces::Interfaces,
@@ -30,44 +31,38 @@ pub extern "C" fn hk_poll_event(event: *mut c_void) -> i32 {
     let mut config = Config::write();
 
     if rc != 0 && Nuklear::handle_event(event) && Nuklear::should_draw() {
-        handle_key_edit(&mut globals.aimbot_key_editing, &mut config.aimbot.key);
-        handle_key_edit(
-            &mut globals.thirdperson_key_editing,
-            &mut config.thirdperson,
-        );
+        if let Some(bind) = globals.editing_bind
+            && handle_key_edit(bind.key_mut(&mut config))
+        {
+            globals.editing_bind = None;
+        }
 
         Nuklear::capture_input(event);
         return rc;
     }
 
     if rc != 0 {
-        globals.aimbot_key_down =
-            Nuklear::is_input_pressed(config.aimbot.key.code, config.aimbot.key.is_mouse_button);
-        globals.thirdperson_pressed =
-            Nuklear::is_input_pressed(config.thirdperson.code, config.thirdperson.is_mouse_button);
+        binds::update(&config);
     }
 
     rc
 }
 
-fn handle_key_edit(editing_flag: &mut bool, key_config: &mut KeyConfig) {
-    if !*editing_flag {
-        return;
-    }
-
+/// Set the key from the input pressed, if any. Returns whether editing is done.
+fn handle_key_edit(key_config: &mut KeyConfig) -> bool {
     match Nuklear::get_input_pressed() {
         Input::Key(code) => {
-            *editing_flag = false;
             if code != SDL_Scancode::SDL_SCANCODE_ESCAPE {
                 key_config.is_mouse_button = false;
                 key_config.code = code as u32;
             }
+            true
         }
         Input::MouseButton(btn) => {
-            *editing_flag = false;
             key_config.is_mouse_button = true;
             key_config.code = btn;
+            true
         }
-        Input::None => {}
+        Input::None => false,
     }
 }

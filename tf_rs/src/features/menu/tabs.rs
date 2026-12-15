@@ -5,7 +5,7 @@ use nuklear::{Font, Icon, kit::metrics::ROW_H};
 use super::{model::*, rows};
 use crate::{
     config::Config,
-    features::{fake_ping, glow, theme},
+    features::{binds::Bind, fake_ping, glow, movement::AUTOSTRAFE_OFF, theme},
     player_db,
 };
 
@@ -112,9 +112,7 @@ fn aimbot() -> Tab {
                         toggle("Silent aim", get!(aimbot.silent_aim)),
                         toggle("Building aim", get!(aimbot.building_aim)),
                         toggle("Ignore invisible", get!(aimbot.ignore_invis)),
-                        toggle_key("Aim key", get!(aimbot.key.use_key), get!(aimbot.key), |g| {
-                            &mut g.aimbot_key_editing
-                        }),
+                        bind("Aim key", Bind::Aim),
                         toggle("Aim when firing", get!(aimbot.aim_when_firing))
                             .dep(test!(aimbot.key.use_key)),
                         select(
@@ -613,18 +611,14 @@ fn visuals() -> Tab {
                 vec![
                     toggle("No zoom", get!(no_zoom)),
                     toggle("Remove scope", get!(remove_scope)),
-                    toggle_key(
-                        "Thirdperson",
-                        get!(thirdperson.use_key),
-                        get!(thirdperson),
-                        |g| &mut g.thirdperson_key_editing,
-                    ),
+                    bind("Thirdperson", Bind::Thirdperson),
                 ],
             )],
             vec![Card::new(
                 "Overlays",
                 vec![
                     toggle("Spectator list", get!(spectator_list)),
+                    toggle("Bind list", get!(bind_list)),
                     toggle("Blast jump indicator", get!(blast_jump_indicator)),
                 ],
             )],
@@ -694,6 +688,8 @@ fn misc() -> Tab {
                         get!(autostrafe),
                         &["Off", "Mouse", "Directional"],
                     ),
+                    bind("Autostrafe key", Bind::Autostrafe)
+                        .dep(|c| c.autostrafe != AUTOSTRAFE_OFF),
                 ],
             )],
             vec![

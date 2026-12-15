@@ -2,6 +2,7 @@ use once_cell::sync::OnceCell;
 
 use crate::{
     config::Config,
+    features::binds::Bind,
     interfaces::Interfaces,
     types::{ConVar, Player, UserCmd, Vec3, user_cmd::Buttons, vec3::normalize_angle},
 };
@@ -54,6 +55,7 @@ pub fn autostrafe(localplayer: &Player, cmd: &mut UserCmd, config: &Config) {
 
     // A jump pressed in the air (a double jump or a parachute) goes where the keys point
     if config.autostrafe == AUTOSTRAFE_OFF
+        || !Bind::Autostrafe.allows(config)
         || localplayer.is_on_ground()
         || localplayer.is_swimming()
         || new_jump

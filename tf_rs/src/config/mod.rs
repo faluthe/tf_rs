@@ -39,11 +39,13 @@ struct_with_serialize! {
     pub struct Config {
         pub bunnyhop: bool,
         pub autostrafe: usize,
+        pub autostrafe_key: KeyConfig,
         pub esp: ESPConfig,
         pub aimbot: AimbotConfig,
         pub backtrack: BacktrackConfig,
         pub thirdperson: KeyConfig,
         pub spectator_list: bool,
+        pub bind_list: bool,
         pub blast_jump_indicator: bool,
         pub no_zoom: bool,
         pub remove_scope: bool,
@@ -59,6 +61,9 @@ struct_with_serialize! {
         /// Top left of the newest notification once it has slid in, in pixels
         pub notifications_x: i32,
         pub notifications_y: i32,
+        /// Top left of the bind list
+        pub binds_x: i32,
+        pub binds_y: i32,
     }
 }
 
@@ -67,6 +72,8 @@ impl Default for LayoutConfig {
         LayoutConfig {
             notifications_x: 60,
             notifications_y: 300,
+            binds_x: 60,
+            binds_y: 700,
         }
     }
 }
