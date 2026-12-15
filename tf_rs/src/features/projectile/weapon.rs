@@ -273,6 +273,11 @@ impl ProjectileWeapon {
         )
     }
 
+    /// Charges while attack is held and fires as it's let go
+    pub fn charges(self) -> bool {
+        matches!(self, Self::StickybombLauncher | Self::Huntsman)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::RocketLauncher => "Rocket launcher",

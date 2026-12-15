@@ -667,8 +667,8 @@ struct_with_serialize! {
         pub max_sim_time: i32,
         /// Hit chance and waiting, for each projectile weapon
         pub weapons: ProjectileWeaponsConfig,
-        /// Switches whether the aim key charges the stickybomb launcher, when it's set to
-        pub sticky_charge_key: KeyConfig,
+        /// Switches whether the aim key charges the weapons set to
+        pub charge_key: KeyConfig,
         /// Hit surfaces near targets that explosives can't hit directly
         pub splash: bool,
         pub auto_detonate: bool,
@@ -702,7 +702,7 @@ struct_with_serialize! {
         /// Hold fire on a target until our explosive already on its way to them lands
         pub wait_for_shot: bool,
         /// Charge while the aim key is held, otherwise only start one once there's a shot and let
-        /// go right away. Only shown for the stickybomb launcher.
+        /// go right away. Only for weapons that charge.
         pub charge: bool,
     }
 }
@@ -774,7 +774,7 @@ impl Default for AimbotConfig {
             projectile: false,
             max_sim_time: 2000,
             weapons: Default::default(),
-            sticky_charge_key: KeyConfig::default(),
+            charge_key: KeyConfig::default(),
             splash: true,
             auto_detonate: false,
             draw_prediction: false,

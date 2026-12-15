@@ -197,9 +197,7 @@ fn aim_and_fire(
     // since attack cuts a reload short and fires as soon as it can.
     let looking = if info.charge {
         let held = key && key_down;
-        let charge = settings.charge
-            && (info.weapon != ProjectileWeapon::StickybombLauncher
-                || Bind::StickyCharge.allows(config));
+        let charge = settings.charge && Bind::Charge.allows(config);
         if held && (charge || charging) {
             cmd.buttons |= ATTACK;
         }
