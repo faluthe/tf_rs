@@ -470,16 +470,7 @@ fn body_view(
             let mut cy = y;
             for (card, ch) in col.iter().zip(hs) {
                 let r = Rect::new(x, cy, *cw, *ch);
-                render::draw_card(
-                    nk,
-                    card.card,
-                    &card.rows,
-                    &card.title,
-                    r,
-                    config,
-                    card.gate,
-                    ui,
-                );
+                render::draw_card(nk, card, r, config, ui);
                 cy += ch + GAP;
             }
             x += cw + GAP;

@@ -64,12 +64,6 @@ impl Nuklear {
         }
     }
 
-    pub fn begin<T: Into<Vec<u8>>>(&self, title: T, flags: PanelFlags, size: Rect) -> bool {
-        self.context
-            .begin(CString::new(title).unwrap(), size.into(), flags.bits())
-            != 0
-    }
-
     /// `begin` with its own background color, which may be transparent
     pub fn begin_bg<T: Into<Vec<u8>>>(
         &self,
@@ -101,20 +95,6 @@ impl Nuklear {
 
     pub fn row_dynamic(&self, height: f32, cols: i32) -> &Self {
         self.context.row_dynamic(height, cols);
-        self
-    }
-
-    pub fn colored_label<T: Into<Vec<u8>>>(
-        &self,
-        text: T,
-        alignment: TextAlignment,
-        r: u8,
-        g: u8,
-        b: u8,
-        a: u8,
-    ) -> &Self {
-        self.context
-            .colored_label(CString::new(text).unwrap(), alignment as u32, r, g, b, a);
         self
     }
 

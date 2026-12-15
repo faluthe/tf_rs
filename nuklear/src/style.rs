@@ -446,5 +446,4 @@ static FONT_ROBOTO: &[u8] =
 static FONT_COUSINE: &[u8] =
     include_bytes!("../../nuklear_sys/nuklear/extra_font/Cousine-Regular.ttf");
 static FONT_KARLA: &[u8] = include_bytes!("../../nuklear_sys/nuklear/extra_font/Karla-Regular.ttf");
-static FONT_PROGGY: &[u8] =
-    include_bytes!("../../nuklear_sys/nuklear/extra_font/ProggyClean.ttf");
+static FONT_PROGGY: &[u8] = include_bytes!("../../nuklear_sys/nuklear/extra_font/ProggyClean.ttf");

@@ -1,8 +1,11 @@
 use super::*;
 
-/// Hue, saturation, value and alpha for each color being edited, keyed by its address, plus the
-/// color they last produced. Kept here because greys can't be converted back to their hue.
-static PICKERS: LazyLock<Mutex<HashMap<usize, (Color, [f32; 4])>>> =
+/// The color a picker last produced and the hue, saturation, value and alpha it came from
+type Picker = (Color, [f32; 4]);
+
+/// Each color being edited, keyed by its address. Kept here because greys can't be converted
+/// back to their hue.
+static PICKERS: LazyLock<Mutex<HashMap<usize, Picker>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Colors offered under the picker

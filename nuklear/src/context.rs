@@ -9,12 +9,11 @@ use std::{
 use nuklear_sys::{
     GLEW_OK, SDL_Event, SDL_GL_CreateContext, SDL_GL_GetCurrentContext, SDL_GLContext, SDL_Window,
     glewInit, nk_anti_aliasing_NK_ANTI_ALIASING_ON, nk_begin, nk_bool, nk_button_label,
-    nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_color, nk_combo_begin_label, nk_combo_end,
-    nk_context, nk_draw_text, nk_end, nk_fill_rect, nk_flags, nk_font, nk_font_atlas,
+    nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_combo_begin_label, nk_combo_end, nk_context,
+    nk_draw_text, nk_end, nk_fill_rect, nk_flags, nk_font, nk_font_atlas,
     nk_font_atlas_add_from_memory, nk_image, nk_input_begin, nk_input_end,
-    nk_input_has_mouse_click_down_in_rect, nk_input_is_key_released,
-    nk_input_is_mouse_hovering_rect, nk_label_colored, nk_layout_row_dynamic, nk_rect,
-    nk_sdl_font_stash_begin, nk_sdl_font_stash_end, nk_sdl_handle_event, nk_sdl_init,
+    nk_input_has_mouse_click_down_in_rect, nk_input_is_mouse_hovering_rect, nk_layout_row_dynamic,
+    nk_rect, nk_sdl_font_stash_begin, nk_sdl_font_stash_end, nk_sdl_handle_event, nk_sdl_init,
     nk_sdl_render, nk_selectable_label, nk_spacer, nk_stroke_line, nk_style_item_color,
     nk_style_pop_font, nk_style_push_font, nk_style_set_font, nk_text_alignment_NK_TEXT_CENTERED,
     nk_user_font, nk_vec2, nk_widget_bounds, nk_widget_width, nk_window_flags_NK_WINDOW_HIDDEN,
@@ -126,13 +125,6 @@ impl Context {
         }
     }
 
-    pub(crate) fn colored_label(&self, text: CString, alignment: u32, r: u8, g: u8, b: u8, a: u8) {
-        unsafe {
-            let color = nk_color { r, g, b, a };
-            nk_label_colored(self.nk_ctx, text.as_ptr(), alignment, color);
-        }
-    }
-
     pub(crate) fn checkbox_label(&self, text: CString, active: *mut i32) {
         unsafe {
             nk_checkbox_label(self.nk_ctx, text.as_ptr(), active);
@@ -174,10 +166,6 @@ impl Context {
         unsafe { nk_sdl_handle_event(event) }
     }
 
-    pub(crate) fn begin(&self, title: CString, bounds: nk_rect, flags: nk_flags) -> nk_bool {
-        unsafe { nk_begin(self.nk_ctx, title.as_ptr(), bounds, flags) }
-    }
-
     pub(crate) fn end(&self) {
         unsafe {
             nk_end(self.nk_ctx);
@@ -194,10 +182,6 @@ impl Context {
                 MAX_ELEMENT_MEMORY,
             )
         }
-    }
-
-    pub(crate) fn _is_key_released(&self, key: u32) -> bool {
-        unsafe { nk_input_is_key_released(&(*self.nk_ctx).input, key) != 0 }
     }
 
     pub(crate) fn combo_begin_label(&self, label: CString) -> bool {

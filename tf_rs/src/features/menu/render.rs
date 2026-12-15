@@ -3,8 +3,8 @@
 use nuklear::{Align, Nuklear, Rect, Strip, TextFont, kit::metrics::*};
 
 use super::{
-    Ui,
-    model::{Card, Kind, Max, Multi, Row},
+    CardView, Ui,
+    model::{Kind, Max, Multi, Row},
     popups::{ColorTarget, PopupKind},
 };
 use crate::{
@@ -52,18 +52,14 @@ pub fn card_height(rows: &[&Row], config: &Config, avail: f32) -> f32 {
     CARD_CHROME_H + rows_height(rows.iter().copied(), config, avail)
 }
 
-/// Draw `card` at `r` with only `rows` of it, titled `title`. `gate` is whatever the card sits
-/// under, e.g. the sub-tab's checkbox.
-pub fn draw_card(
-    nk: &Nuklear,
-    card: &Card,
-    rows: &[&Row],
-    title: &str,
-    r: Rect,
-    config: &mut Config,
-    gate: bool,
-    ui: &mut Ui,
-) {
+/// Draw the card at `r`, with only the rows and title it's shown with
+pub fn draw_card(nk: &Nuklear, view: &CardView, r: Rect, config: &mut Config, ui: &mut Ui) {
+    let CardView {
+        card,
+        rows,
+        title,
+        gate,
+    } = view;
     let gated = !gate || card.gates.iter().any(|g| !g(config));
     if gated {
         nk.fade_push(0.4, true);
