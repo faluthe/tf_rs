@@ -23,7 +23,7 @@ use nuklear_sys::{
 
 use crate::{
     icon::Icon,
-    style::{BRAND_SIZE, Color, FONT_HEADING, FONT_PROGGY, Font, Palette, TITLE_SIZE},
+    style::{Color, Font, Palette},
 };
 
 static CONTEXT: OnceLock<Context> = OnceLock::new();
@@ -37,9 +37,9 @@ pub enum TextFont {
     Body,
     /// The configured menu font a size smaller
     Small,
-    /// Bold, for card titles
+    /// Card titles, the configured menu font a size smaller
     Title,
-    /// Bold, a size up from `Title`, for the menu's name
+    /// The menu's name, the configured menu font
     Brand,
     /// Monospace at its body size, for the log
     Mono,
@@ -54,8 +54,6 @@ pub(crate) struct Context {
     fonts: [*mut nk_font; Font::ALL.len()],
     /// Indexed like `Font::ALL`, a size smaller
     small_fonts: [*mut nk_font; Font::ALL.len()],
-    title_font: *mut nk_font,
-    brand_font: *mut nk_font,
     /// Indexed like `Icon::ALL`, None if the icon failed to load
     icons: [Option<nk_image>; Icon::ALL.len()],
 }
@@ -104,8 +102,6 @@ impl Context {
                 let (data, _, size) = f.data();
                 add(data, size)
             });
-            let title_font = add(FONT_HEADING, TITLE_SIZE);
-            let brand_font = add(FONT_PROGGY, BRAND_SIZE);
             nk_sdl_font_stash_end();
 
             let icons = Icon::ALL.map(Icon::load);
@@ -119,8 +115,6 @@ impl Context {
                 new_ctx,
                 fonts,
                 small_fonts,
-                title_font,
-                brand_font,
                 icons,
             }
         })
@@ -392,10 +386,8 @@ impl Context {
             .position(|f| *f == Font::Cousine)
             .unwrap_or(0);
         let f = match font {
-            TextFont::Body => self.fonts[body],
-            TextFont::Small => self.small_fonts[body],
-            TextFont::Title => self.title_font,
-            TextFont::Brand => self.brand_font,
+            TextFont::Body | TextFont::Brand => self.fonts[body],
+            TextFont::Small | TextFont::Title => self.small_fonts[body],
             TextFont::Mono => self.fonts[mono],
         };
         unsafe { &(*f).handle }
