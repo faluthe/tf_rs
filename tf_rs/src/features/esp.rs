@@ -11,11 +11,21 @@ use crate::{
 };
 
 static ESP_FONT: OnceLock<u64> = OnceLock::new();
+static HEALTH_FONT: OnceLock<u64> = OnceLock::new();
 
 pub fn esp_font(surface: &Surface) -> u64 {
     *ESP_FONT.get_or_init(|| {
         let font = surface.create_font();
         surface.set_font_glyph_set(font, "DejaVu Sans Mono", 14, 400, 0, 0, 0x0);
+        font
+    })
+}
+
+/// The ESP font a size smaller
+fn health_font(surface: &Surface) -> u64 {
+    *HEALTH_FONT.get_or_init(|| {
+        let font = surface.create_font();
+        surface.set_font_glyph_set(font, "DejaVu Sans Mono", 12, 400, 0, 0, 0x0);
         font
     })
 }
@@ -38,6 +48,7 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
             }
 
             let mut conds: Vec<(String, Color)> = Vec::new();
+            let mut number_beside = false;
 
             let is_target = if config.esp.aimbot_target {
                 if Some(i) == target.map(|t| t.0) {
@@ -118,6 +129,7 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
                     }
 
                     draw_health(&bbox, &player, cfg, surface, false);
+                    number_beside = cfg.health_number;
 
                     let cc = &config.esp.conds;
 
@@ -237,7 +249,7 @@ pub fn run(localplayer: &Player, surface: &Surface, config: &Config) {
                 continue;
             };
 
-            draw_conds(&bbox, &conds, surface);
+            draw_conds(&bbox, &conds, number_beside, surface);
         }
     }
 }
@@ -280,14 +292,21 @@ pub(crate) fn draw_name(bbox: &BBox, name: &str, color: &Color, surface: &Surfac
     surface.draw_print_text(name);
 }
 
-/// Labels listed down the right of the box
-pub(crate) fn draw_conds(bbox: &BBox, conds: &[(impl AsRef<str>, Color)], surface: &Surface) {
+/// Labels listed down the right of the box, past the health number when it's `number_beside` it
+pub(crate) fn draw_conds(
+    bbox: &BBox,
+    conds: &[(impl AsRef<str>, Color)],
+    number_beside: bool,
+    surface: &Surface,
+) {
+    let mut left = bbox.right + 10;
+    if number_beside && !conds.is_empty() {
+        // Room for three digits whatever the health, so the labels don't shift with it
+        left += surface.get_text_size(health_font(surface), "000").0;
+    }
     for (j, (cond, color)) in conds.iter().enumerate() {
         surface.draw_set_text_color_c(color);
-        surface.draw_set_text_pos(
-            (bbox.right + 10) as u32,
-            (bbox.top + (j as i32 * 10)) as u32,
-        );
+        surface.draw_set_text_pos(left as u32, (bbox.top + (j as i32 * 10)) as u32);
         surface.draw_print_text(cond.as_ref());
     }
 }
@@ -362,10 +381,10 @@ pub(crate) fn draw_health_values(
             surface.draw_filled_rect(bar_left, bar_top + 1, bar_right, bar_bot - 1);
         }
         if cfg.health_number {
-            // Centered on the end of the fill, kept under the box
-            draw_health_number(health_raw, surface, |w, h| {
+            // Under the bar, centered on the end of the fill
+            draw_health_number(health_raw, surface, |w, _| {
                 let x = (bar_right - w / 2).clamp(bbox.left, (bbox.right - w).max(bbox.left));
-                (x, (bar_top + bar_bot) / 2 - h / 2)
+                (x, bar_bot + 2)
             });
         }
     } else {
@@ -382,19 +401,19 @@ pub(crate) fn draw_health_values(
             surface.draw_filled_rect(bbox.right + 2, bar_top, bbox.right + 3, bbox.bottom - 1);
         }
         if cfg.health_number {
-            // Centered on the top of the fill, kept beside the box
-            draw_health_number(health_raw, surface, |w, h| {
+            // Right of the bar, centered on the top of the fill
+            draw_health_number(health_raw, surface, |_, h| {
                 let y = (bar_top - h / 2).clamp(bbox.top, (bbox.bottom - h).max(bbox.top));
-                (bbox.right + 2 - w / 2, y)
+                (bbox.right + 7, y)
             });
         }
     }
 }
 
-/// `health` in the ESP font, at the top left `place` gives for the text's size. Outlined so it
-/// reads over the health bar and whatever is behind it.
+/// `health` in the health font, at the top left `place` gives for the text's size. Outlined so it
+/// reads over whatever is behind it.
 fn draw_health_number(health: i32, surface: &Surface, place: impl Fn(i32, i32) -> (i32, i32)) {
-    let font = esp_font(surface);
+    let font = health_font(surface);
     let text = health.max(0).to_string();
     let (w, h) = surface.get_text_size(font, &text);
     let (x, y) = place(w, h);
@@ -420,6 +439,7 @@ fn draw_health_number(health: i32, surface: &Surface, place: impl Fn(i32, i32) -
     }
     surface.draw_set_text_color(255, 255, 255, 255);
     print_at(x, y);
+    surface.draw_set_text_font(esp_font(surface));
 }
 
 /// The paths the projectile aimbot predicted for its last shot, and optionally where a shot along

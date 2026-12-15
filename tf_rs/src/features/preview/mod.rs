@@ -381,7 +381,7 @@ fn overlay(shown: &Shown, subject: Subject, team: Team, surface: &Surface, confi
         esp::draw_name(bbox, &shown.name, &color, surface);
     }
     esp::draw_health_values(bbox, shown.health, shown.max_health, cfg, surface, false);
-    esp::draw_conds(bbox, &labels(subject, config), surface);
+    esp::draw_conds(bbox, &labels(subject, config), cfg.health_number, surface);
 }
 
 /// Every label ESP could put next to `subject`, whether or not it applies right now
