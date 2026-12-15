@@ -23,9 +23,7 @@ use nuklear_sys::{
 
 use crate::{
     icon::Icon,
-    style::{
-        BRAND_SIZE, Color, FONT_HEADING, FONT_PROGGY, Font, HEADING_SIZE, Palette, TITLE_SIZE,
-    },
+    style::{BRAND_SIZE, Color, FONT_HEADING, FONT_PROGGY, Font, Palette, TITLE_SIZE},
 };
 
 static CONTEXT: OnceLock<Context> = OnceLock::new();
@@ -56,7 +54,6 @@ pub(crate) struct Context {
     fonts: [*mut nk_font; Font::ALL.len()],
     /// Indexed like `Font::ALL`, a size smaller
     small_fonts: [*mut nk_font; Font::ALL.len()],
-    heading_font: *mut nk_font,
     title_font: *mut nk_font,
     brand_font: *mut nk_font,
     /// Indexed like `Icon::ALL`, None if the icon failed to load
@@ -107,7 +104,6 @@ impl Context {
                 let (data, _, size) = f.data();
                 add(data, size)
             });
-            let heading_font = add(FONT_HEADING, HEADING_SIZE);
             let title_font = add(FONT_HEADING, TITLE_SIZE);
             let brand_font = add(FONT_PROGGY, BRAND_SIZE);
             nk_sdl_font_stash_end();
@@ -123,7 +119,6 @@ impl Context {
                 new_ctx,
                 fonts,
                 small_fonts,
-                heading_font,
                 title_font,
                 brand_font,
                 icons,
@@ -411,26 +406,15 @@ impl Context {
         self.icons[icon.index()]
     }
 
-    /// Font handle for drawing, the heading font or the current one
-    fn draw_font(&self, heading: bool) -> *const nk_user_font {
-        unsafe {
-            if heading {
-                &(*self.heading_font).handle
-            } else {
-                (*self.nk_ctx).style.font
-            }
-        }
+    /// Height of a line in one of the menu's fonts
+    pub(crate) fn font_height(&self, font: TextFont) -> f32 {
+        unsafe { (*self.text_font(font)).height }
     }
 
-    /// Height of a line in the heading font or the current one
-    pub(crate) fn font_height(&self, heading: bool) -> f32 {
-        unsafe { (*self.draw_font(heading)).height }
-    }
-
-    /// Width of `text` in pixels in the heading font or the current one
-    pub(crate) fn font_text_width(&self, text: &str, heading: bool) -> f32 {
+    /// Width of `text` in pixels in one of the menu's fonts
+    pub(crate) fn font_text_width(&self, text: &str, font: TextFont) -> f32 {
         unsafe {
-            let font = self.draw_font(heading);
+            let font = self.text_font(font);
             match (*font).width {
                 Some(width) => width(
                     (*font).userdata,
@@ -456,14 +440,14 @@ impl Context {
     }
 
     /// Draw `text` from the top left of `rect` on the current window's canvas, cut to its width
-    pub(crate) fn canvas_text(&self, rect: nk_rect, text: &str, heading: bool, color: Color) {
+    pub(crate) fn canvas_text(&self, rect: nk_rect, text: &str, font: TextFont, color: Color) {
         unsafe {
             nk_draw_text(
                 nk_window_get_canvas(self.nk_ctx),
                 rect,
                 text.as_ptr() as *const _,
                 text.len() as i32,
-                self.draw_font(heading),
+                self.text_font(font),
                 Color::TRANSPARENT.into(),
                 color.into(),
             );

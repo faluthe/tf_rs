@@ -450,7 +450,6 @@ pub(crate) static FONT_PROGGY: &[u8] =
     include_bytes!("../../nuklear_sys/nuklear/extra_font/ProggyClean.ttf");
 pub(crate) static FONT_HEADING: &[u8] =
     include_bytes!("../../nuklear_sys/nuklear/extra_font/Roboto-Bold.ttf");
-pub(crate) const HEADING_SIZE: f32 = 13.0;
 /// Card titles, in the heading font
 pub(crate) const TITLE_SIZE: f32 = 11.0;
 /// The name in the title bar, in the heading font

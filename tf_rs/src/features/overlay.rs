@@ -4,7 +4,7 @@
 
 use std::sync::Mutex;
 
-use nuklear::{Color, Nuklear, Rect, flags::PanelFlags};
+use nuklear::{Color, Nuklear, Rect, TextFont, flags::PanelFlags};
 
 use crate::interfaces::Interfaces;
 
@@ -82,17 +82,17 @@ pub fn card(nk: &Nuklear, r: Rect, colors: &Colors, accent: Color, alpha: f32) {
     nk.fill_rect(bar, 1.5, faded(accent, alpha));
 }
 
-/// `left` and `right` along a line at `y` across card `r`, `right` against its right edge
+/// `left` and `right` along a line at `y` across card `r` in the configured font, `right` against
+/// its right edge
 pub fn line(
     nk: &Nuklear,
     r: Rect,
     y: f32,
-    heading: bool,
     (left, left_color): (&str, Color),
     (right, right_color): (&str, Color),
 ) {
-    let h = nk.font_height(heading);
-    let right_w = nk.font_text_width(right, heading);
+    let h = nk.font_height(TextFont::Body);
+    let right_w = nk.font_text_width(right, TextFont::Body);
     let right_x = r.x + r.w - PAD_R - right_w;
     nk.draw_text(
         Rect {
@@ -102,7 +102,7 @@ pub fn line(
             h,
         },
         left,
-        heading,
+        TextFont::Body,
         left_color,
     );
     if !right.is_empty() {
@@ -114,7 +114,7 @@ pub fn line(
                 h,
             },
             right,
-            heading,
+            TextFont::Body,
             right_color,
         );
     }
@@ -176,11 +176,10 @@ pub fn list(
         return None;
     }
     let colors = Colors::of(nk);
-    let title_h = nk.font_height(true);
-    let body_h = nk.font_height(false);
-    let head_h = TITLE_Y + title_h + TITLE_Y;
+    let line_h = nk.font_height(TextFont::Body);
+    let head_h = TITLE_Y + line_h + TITLE_Y;
     let h = head_h
-        + rows.len() as f32 * (body_h + ROW_GAP)
+        + rows.len() as f32 * (line_h + ROW_GAP)
         + if rows.is_empty() {
             0.0
         } else {
@@ -209,7 +208,6 @@ pub fn list(
             nk,
             r,
             y + TITLE_Y,
-            true,
             (title, colors.accent),
             (side, colors.text),
         );
@@ -219,11 +217,10 @@ pub fn list(
                 nk,
                 r,
                 line_y,
-                false,
                 (&row.left, colors.text),
                 (&row.right, row.right_color.unwrap_or(colors.dim)),
             );
-            line_y += body_h + ROW_GAP;
+            line_y += line_h + ROW_GAP;
         }
     }
     nk.end();

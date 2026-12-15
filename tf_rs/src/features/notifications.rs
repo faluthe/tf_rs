@@ -4,7 +4,7 @@
 
 use std::{sync::Mutex, time::Instant};
 
-use nuklear::{Color, Nuklear, Rect, flags::PanelFlags};
+use nuklear::{Color, Nuklear, Rect, TextFont, flags::PanelFlags};
 
 use crate::{
     config::Config,
@@ -138,12 +138,12 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
     if nk.begin_bg("Notifications", flags, bounds, Color::TRANSPARENT) {
         // Nuklear keeps a window's own bounds after the first frame
         nk.window_set_bounds("Notifications", bounds);
-        let title_h = nk.font_height(true);
+        let title_h = nk.font_height(TextFont::Body);
 
         if editing {
             nk.fill_rect(area, ROUNDING, faded(colors.text, 0.06));
             let label = "Notifications";
-            let label_w = nk.font_text_width(label, true);
+            let label_w = nk.font_text_width(label, TextFont::Body);
             nk.draw_text(
                 Rect {
                     x: area.x + (area.w - label_w) / 2.0,
@@ -152,7 +152,7 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
                     h: title_h,
                 },
                 label,
-                true,
+                TextFont::Body,
                 faded(colors.dim, 0.8),
             );
             moved = GRAB.drag(nk, area, HEIGHT);
@@ -180,7 +180,6 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
                 nk,
                 rect,
                 rect.y + TITLE_Y,
-                true,
                 (&card.title, faded(accent, alpha)),
                 (&card.side, faded(colors.text, alpha)),
             );
@@ -188,7 +187,6 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
                 nk,
                 rect,
                 rect.y + TITLE_Y + 2.0 + title_h,
-                false,
                 (&card.body, faded(colors.dim, alpha)),
                 ("", colors.dim),
             );
