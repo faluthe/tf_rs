@@ -33,7 +33,12 @@ pub enum Mode {
     Toggle,
 }
 
-/// `Id: "name", Mode, path.to.key_config, whether what it switches is set to do anything;`
+impl Mode {
+    pub const ALL: [Mode; 2] = [Mode::Hold, Mode::Toggle];
+    pub const NAMES: [&str; 2] = ["Hold", "Toggle"];
+}
+
+/// `Id: "name", default Mode, path.to.key_config, whether what it switches is set to do anything;`
 macro_rules! binds {
     ($($id:ident: $name:literal, $mode:ident, $($key:ident).+, $shown:expr;)*) => {
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -51,7 +56,8 @@ macro_rules! binds {
                 }
             }
 
-            pub fn mode(self) -> Mode {
+            /// Mode used until one is picked in the menu
+            fn default_mode(self) -> Mode {
                 match self {
                     $(Bind::$id => Mode::$mode),*
                 }
@@ -93,6 +99,18 @@ static DOWN: [AtomicBool; COUNT] = [const { AtomicBool::new(false) }; COUNT];
 static ACTIVE: [AtomicBool; COUNT] = [const { AtomicBool::new(false) }; COUNT];
 
 impl Bind {
+    /// `KeyConfig::mode` is 0 for the bind's default, otherwise one past the index in `Mode::ALL`
+    pub fn mode(self, c: &Config) -> Mode {
+        match self.key(c).mode {
+            0 => self.default_mode(),
+            m => Mode::ALL.get(m - 1).copied().unwrap_or(self.default_mode()),
+        }
+    }
+
+    pub fn set_mode(self, c: &mut Config, mode: Mode) {
+        self.key_mut(c).mode = Mode::ALL.iter().position(|&m| m == mode).unwrap_or(0) + 1;
+    }
+
     /// Held or toggled on, whether or not the bind is used
     pub fn active(self) -> bool {
         ACTIVE[self as usize].load(Ordering::Relaxed)
@@ -121,7 +139,7 @@ pub fn update(config: &Config) {
             ACTIVE[i].store(false, Ordering::Relaxed);
             continue;
         }
-        match bind.mode() {
+        match bind.mode(config) {
             Mode::Hold => ACTIVE[i].store(down, Ordering::Relaxed),
             Mode::Toggle => {
                 if down && !was_down {

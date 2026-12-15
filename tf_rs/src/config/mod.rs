@@ -785,6 +785,8 @@ struct_with_serialize! {
     #[derive(Default, Clone)]
     pub struct KeyConfig {
         pub use_key: bool,
+        /// Hold or toggle, see `Bind::mode`
+        pub mode: usize,
         pub is_mouse_button: bool,
         pub code: u32,
     }

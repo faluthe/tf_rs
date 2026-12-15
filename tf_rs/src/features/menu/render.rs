@@ -9,10 +9,12 @@ use super::{
 };
 use crate::{
     config::{ChamsGroupConfig, Config},
-    features::chams,
+    features::{binds::Mode, chams},
     globals::Globals,
 };
 
+/// Width of a bind's hold or toggle dropdown
+const MODE_W: f32 = 76.0;
 /// Width of a multi-check dropdown in a row
 const MULTI_W: f32 = 200.0;
 /// Width of a chams material dropdown
@@ -112,6 +114,8 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
     let mut s = Strip::new(r);
     match &row.kind {
         Kind::Bind(bind) => {
+            let mode = bind.mode(config);
+            let mut index = Mode::ALL.iter().position(|&m| m == mode).unwrap_or(0);
             let key = bind.key_mut(config);
             let name = Nuklear::key_name(key.code, key.is_mouse_button);
             let mut g = Globals::write();
@@ -120,7 +124,11 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
             if nk.keybind(s.right(w), &name, editing, key.use_key) {
                 g.editing_bind = (!editing).then_some(*bind);
             }
-            nk.check(s.rest(), &label, &mut key.use_key);
+            drop(g);
+            if nk.select(s.right(MODE_W), &Mode::NAMES, &mut index) {
+                bind.set_mode(config, Mode::ALL[index]);
+            }
+            nk.check(s.rest(), &label, &mut bind.key_mut(config).use_key);
         }
         Kind::Toggle { on, color } => {
             if let Some(c) = color {
