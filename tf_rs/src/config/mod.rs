@@ -693,12 +693,15 @@ struct_with_serialize! {
 }
 
 struct_with_serialize! {
-    #[derive(Default, Clone)]
+    #[derive(Clone)]
     pub struct ProjectileWeaponConfig {
         /// Least chance in percent a shot aimed by the key must have to land, 0 takes every shot
         pub hit_chance: i32,
         /// Hold fire on a target until our explosive already on its way to them lands
         pub wait_for_shot: bool,
+        /// Charge while the aim key is held, otherwise only start one once there's a shot and let
+        /// go right away. Only shown for the stickybomb launcher.
+        pub charge: bool,
     }
 }
 
@@ -728,6 +731,16 @@ struct_with_serialize! {
         pub length: i32,
         pub fake_ping: i32,
         pub disable_interpolation: bool,
+    }
+}
+
+impl Default for ProjectileWeaponConfig {
+    fn default() -> Self {
+        ProjectileWeaponConfig {
+            hit_chance: 0,
+            wait_for_shot: false,
+            charge: true,
+        }
     }
 }
 

@@ -5,7 +5,9 @@ use nuklear::{Font, Icon, kit::metrics::ROW_H};
 use super::{model::*, rows};
 use crate::{
     config::Config,
-    features::{binds::Bind, fake_ping, glow, movement::AUTOSTRAFE_OFF, theme},
+    features::{
+        binds::Bind, fake_ping, glow, movement::AUTOSTRAFE_OFF, projectile::ProjectileWeapon, theme,
+    },
     player_db,
 };
 
@@ -231,6 +233,10 @@ fn aimbot() -> Tab {
                             &mut rows::weapon_settings(c).wait_for_shot
                         })
                         .show(|_| rows::weapon().throws()),
+                        toggle("Charge with aim key", |c| {
+                            &mut rows::weapon_settings(c).charge
+                        })
+                        .show(|_| rows::weapon() == ProjectileWeapon::StickybombLauncher),
                     ],
                 )
                 .gate(aim)

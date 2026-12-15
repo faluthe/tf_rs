@@ -192,13 +192,15 @@ fn aim_and_fire(
     let min_chance = if key && key_down { hit_chance } else { 0.0 };
 
     // Charged weapons fire on release: with the key they charge while it's held and release on a
-    // shot, otherwise the shot is aimed as the user releases. Others aim even while the weapon
-    // isn't ready, since attack cuts a reload short and fires as soon as it can.
+    // shot, otherwise the shot is aimed as the user releases. Told not to charge, the key looks
+    // for a shot first and only then starts one. Others aim even while the weapon isn't ready,
+    // since attack cuts a reload short and fires as soon as it can.
     let looking = if info.charge {
-        if key && key_down {
+        let held = key && key_down;
+        if held && (settings.charge || charging) {
             cmd.buttons |= ATTACK;
         }
-        charging && aimbot::wants_aim(aim, key && key_down, !attacking)
+        (charging || (held && !settings.charge)) && aimbot::wants_aim(aim, held, !attacking)
     } else {
         aimbot::wants_aim(aim, key_down, attacking)
     };
@@ -289,13 +291,21 @@ fn aim_and_fire(
     let (found, waiting) = searched.unwrap_or_else(|| search(&selected));
     let Some(found) = found else {
         // Hold fire until our last shot lands rather than waste one
-        if !info.charge && waiting {
+        if !charging && waiting {
             cmd.buttons &= !ATTACK;
         }
         drop_if_full(cmd);
         return false;
     };
 
+    if info.charge && !charging {
+        // Start the charge, the shot leaves as it's let go on the next command
+        cmd.buttons |= ATTACK;
+        if aim.draw_prediction && aim.draw_aim_point {
+            preview(&found.paths);
+        }
+        return false;
+    }
     if info.charge {
         cmd.buttons &= !ATTACK;
     } else if key {
