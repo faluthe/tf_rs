@@ -5,8 +5,8 @@ use nuklear::Nuklear;
 use crate::{
     config::Config,
     features::{
-        menu, notifications, preview, projectile::ProjectileWeapon, shot_feed, spectator_list,
-        theme,
+        binds, menu, notifications, preview, projectile::ProjectileWeapon, shot_feed,
+        spectator_list, theme,
     },
     globals::Globals,
     helpers,
@@ -38,12 +38,13 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     }
 
     shot_feed::frame();
-    let (notifications_moved, is_spectated) = {
+    let (notifications_moved, binds_moved, is_spectated) = {
         let config = Config::read();
         let is_spectated =
             localplayer.map(|localplayer| spectator_list::draw(&localplayer, &config, &nuklear));
         let notifications_moved = notifications::draw(&nuklear, &config);
-        (notifications_moved, is_spectated)
+        let binds_moved = in_game.then(|| binds::draw(&nuklear, &config)).flatten();
+        (notifications_moved, binds_moved, is_spectated)
     };
     if let Some(is_spectated) = is_spectated {
         Globals::write().is_spectated = is_spectated;
@@ -51,6 +52,10 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     if let Some((x, y)) = notifications_moved {
         let layout = &mut Config::write().layout;
         (layout.notifications_x, layout.notifications_y) = (x.round() as i32, y.round() as i32);
+    }
+    if let Some((x, y)) = binds_moved {
+        let layout = &mut Config::write().layout;
+        (layout.binds_x, layout.binds_y) = (x.round() as i32, y.round() as i32);
     }
 
     nuklear.render();
