@@ -1,6 +1,6 @@
 use crate::{
     config::Config,
-    types::{Player, UserCmd, user_cmd::Buttons},
+    types::{Player, UserCmd, Vec3, user_cmd::Buttons},
 };
 
 static mut WAS_JUMPING: bool = false;
@@ -20,4 +20,13 @@ pub fn bunnyhop(localplayer: &Player, cmd: *mut UserCmd, config: &Config) {
     unsafe {
         WAS_JUMPING = is_jumping;
     }
+}
+
+/// Keep the move pointing the same way in the world after the view yaw was changed from `old`.
+/// Ground and air movement flatten the view to its yaw, so pitch needs no correcting.
+pub fn fix_movement(cmd: &mut UserCmd, old: Vec3) {
+    let (sin, cos) = (cmd.view_angles.y - old.y).to_radians().sin_cos();
+    let (forward, side) = (cmd.forward_move, cmd.side_move);
+    cmd.forward_move = forward * cos - side * sin;
+    cmd.side_move = forward * sin + side * cos;
 }
