@@ -81,6 +81,10 @@ binds! {
     Aim: "Aimbot", Hold, aimbot.key, |c: &Config| c.aimbot.master;
     Thirdperson: "Thirdperson", Toggle, thirdperson, |_: &Config| true;
     Autostrafe: "Autostrafe", Toggle, autostrafe_key, |c: &Config| c.autostrafe != AUTOSTRAFE_OFF;
+    StickyCharge: "Sticky charge", Toggle, aimbot.sticky_charge_key, |c: &Config| {
+        let a = &c.aimbot;
+        a.master && a.projectile && a.key.use_key && a.weapons.stickybomb_launcher.charge
+    };
 }
 
 const COUNT: usize = Bind::ALL.len();

@@ -237,6 +237,9 @@ fn aimbot() -> Tab {
                             &mut rows::weapon_settings(c).charge
                         })
                         .show(|_| rows::weapon() == ProjectileWeapon::StickybombLauncher),
+                        bind("Charge key", Bind::StickyCharge)
+                            .show(|_| rows::weapon() == ProjectileWeapon::StickybombLauncher)
+                            .dep(test!(aimbot.weapons.stickybomb_launcher.charge)),
                     ],
                 )
                 .gate(aim)
