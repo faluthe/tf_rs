@@ -11,23 +11,11 @@ use crate::{
 };
 
 static ESP_FONT: OnceLock<u64> = OnceLock::new();
-static HEALTH_FONT: OnceLock<u64> = OnceLock::new();
-
-/// Outlined so it reads over the health bar and whatever is behind it
-const FONTFLAG_OUTLINE: i32 = 0x200;
 
 pub fn esp_font(surface: &Surface) -> u64 {
     *ESP_FONT.get_or_init(|| {
         let font = surface.create_font();
         surface.set_font_glyph_set(font, "DejaVu Sans Mono", 14, 400, 0, 0, 0x0);
-        font
-    })
-}
-
-fn health_font(surface: &Surface) -> u64 {
-    *HEALTH_FONT.get_or_init(|| {
-        let font = surface.create_font();
-        surface.set_font_glyph_set(font, "DejaVu Sans Mono", 12, 700, 0, 0, FONTFLAG_OUTLINE);
         font
     })
 }
@@ -403,20 +391,35 @@ pub(crate) fn draw_health_values(
     }
 }
 
-/// `health` in the outlined health font, at the top left `place` gives for the text's size
+/// `health` in the ESP font, at the top left `place` gives for the text's size. Outlined so it
+/// reads over the health bar and whatever is behind it.
 fn draw_health_number(health: i32, surface: &Surface, place: impl Fn(i32, i32) -> (i32, i32)) {
-    let font = health_font(surface);
+    let font = esp_font(surface);
     let text = health.max(0).to_string();
     let (w, h) = surface.get_text_size(font, &text);
     let (x, y) = place(w, h);
-    if x < 0 || y < 0 {
+    // The outline reaches a pixel further out
+    if x < 1 || y < 1 {
         return;
     }
+
+    let print_at = |x: i32, y: i32| {
+        surface.draw_set_text_pos(x as u32, y as u32);
+        surface.draw_print_text(&text);
+    };
+
     surface.draw_set_text_font(font);
+    // Drawn under the text, the font's own outline flag leaves gaps around smoothed edges
+    surface.draw_set_text_color(0, 0, 0, 255);
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            if (dx, dy) != (0, 0) {
+                print_at(x + dx, y + dy);
+            }
+        }
+    }
     surface.draw_set_text_color(255, 255, 255, 255);
-    surface.draw_set_text_pos(x as u32, y as u32);
-    surface.draw_print_text(&text);
-    surface.draw_set_text_font(esp_font(surface));
+    print_at(x, y);
 }
 
 /// The paths the projectile aimbot predicted for its last shot, and optionally where a shot along
