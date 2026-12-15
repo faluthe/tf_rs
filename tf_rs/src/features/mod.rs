@@ -12,6 +12,7 @@ pub mod menu;
 pub mod movement;
 pub mod movesim;
 pub mod notifications;
+pub mod overlay;
 pub mod pickups;
 pub mod preview;
 pub mod projectile;

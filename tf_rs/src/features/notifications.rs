@@ -6,7 +6,10 @@ use std::{sync::Mutex, time::Instant};
 
 use nuklear::{Color, Nuklear, Rect, flags::PanelFlags};
 
-use crate::{config::Config, interfaces::Interfaces};
+use crate::{
+    config::Config,
+    features::overlay::{self, Colors, Grab, ROUNDING, TITLE_Y, WIDTH, faded},
+};
 
 /// Seconds a card is shown for, sliding in included
 const LIFETIME: f32 = 4.5;
@@ -15,10 +18,8 @@ const EXIT: f32 = 0.35;
 /// More than this and the oldest start leaving early
 const MAX_SHOWN: usize = 5;
 
-const WIDTH: f32 = 300.0;
 const HEIGHT: f32 = 50.0;
 const GAP: f32 = 8.0;
-const ROUNDING: f32 = 7.0;
 /// How far a card slides while entering and leaving
 const SLIDE: f32 = 36.0;
 /// Room left around the cards inside their window, for its padding, the shadow and the slide
@@ -65,8 +66,7 @@ impl Card {
 
 static CARDS: Mutex<Vec<Card>> = Mutex::new(Vec::new());
 
-/// Where the area was when it was grabbed, the press stays there while it moves
-static GRAB: Mutex<Option<Rect>> = Mutex::new(None);
+static GRAB: Grab = Grab::new();
 
 /// Show a card. `side` goes on the right of the title, `body` under it.
 pub fn push(kind: Kind, title: String, body: String, side: String) {
@@ -93,13 +93,6 @@ fn ease_in_out(t: f32) -> f32 {
     }
 }
 
-fn faded(color: Color, alpha: f32) -> Color {
-    Color {
-        a: (color.a as f32 * alpha.clamp(0.0, 1.0)).round() as u8,
-        ..color
-    }
-}
-
 /// Draw the cards, from SwapWindow. Returns where they were dragged to with the menu open.
 pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
     let now = Instant::now();
@@ -122,13 +115,7 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
         }
     }
 
-    let palette = nk.palette();
-    let bg = palette.map_or(Color::hex(0x16171a), |p| p.panel);
-    let text = palette.map_or(Color::hex(0xe6e6e6), |p| p.text);
-    let dim = palette.map_or(Color::hex(0x9a9a9a), |p| p.text_dim);
-
-    let (screen_w, screen_h) = Interfaces::engine_client().get_screen_size();
-    let (screen_w, screen_h) = (screen_w as f32, screen_h as f32);
+    let colors = Colors::of(nk);
     let (left, top) = (
         config.layout.notifications_x as f32,
         config.layout.notifications_y as f32,
@@ -152,10 +139,9 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
         // Nuklear keeps a window's own bounds after the first frame
         nk.window_set_bounds("Notifications", bounds);
         let title_h = nk.font_height(true);
-        let body_h = nk.font_height(false);
 
         if editing {
-            nk.fill_rect(area, ROUNDING, faded(text, 0.06));
+            nk.fill_rect(area, ROUNDING, faded(colors.text, 0.06));
             let label = "Notifications";
             let label_w = nk.font_text_width(label, true);
             nk.draw_text(
@@ -167,19 +153,9 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
                 },
                 label,
                 true,
-                faded(dim, 0.8),
+                faded(colors.dim, 0.8),
             );
-            let mut grab = GRAB.lock().unwrap_or_else(|e| e.into_inner());
-            match nk.drag(grab.unwrap_or(area)) {
-                Some((dx, dy)) => {
-                    grab.get_or_insert(area);
-                    moved = Some((
-                        (left + dx).clamp(0.0, (screen_w - WIDTH).max(0.0)),
-                        (top + dy).clamp(0.0, (screen_h - HEIGHT).max(0.0)),
-                    ));
-                }
-                None => *grab = None,
-            }
+            moved = GRAB.drag(nk, area, HEIGHT);
         }
 
         let mut y = top;
@@ -198,63 +174,23 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
             };
             y += slot;
 
-            let shadow = Rect {
-                x: rect.x - 1.0,
-                y: rect.y + 2.0,
-                w: rect.w + 2.0,
-                h: rect.h + 2.0,
-            };
-            nk.fill_rect(
-                shadow,
-                ROUNDING + 1.0,
-                faded(Color::hex(0x000000), 0.35 * alpha),
-            );
-            nk.fill_rect(rect, ROUNDING, faded(Color { a: 240, ..bg }, alpha));
-
             let accent = card.kind.color();
-            let bar = Rect {
-                x: rect.x + 8.0,
-                y: rect.y + 10.0,
-                w: 3.0,
-                h: rect.h - 20.0,
-            };
-            nk.fill_rect(bar, 1.5, faded(accent, alpha));
-
-            let pad = 20.0;
-            let side_w = nk.font_text_width(&card.side, true);
-            let side_x = rect.x + rect.w - 12.0 - side_w;
-            nk.draw_text(
-                Rect {
-                    x: rect.x + pad,
-                    y: rect.y + 8.0,
-                    w: side_x - rect.x - pad - 8.0,
-                    h: title_h,
-                },
-                &card.title,
+            overlay::card(nk, rect, &colors, accent, alpha);
+            overlay::line(
+                nk,
+                rect,
+                rect.y + TITLE_Y,
                 true,
-                faded(accent, alpha),
+                (&card.title, faded(accent, alpha)),
+                (&card.side, faded(colors.text, alpha)),
             );
-            nk.draw_text(
-                Rect {
-                    x: side_x,
-                    y: rect.y + 8.0,
-                    w: side_w + 1.0,
-                    h: title_h,
-                },
-                &card.side,
-                true,
-                faded(text, alpha),
-            );
-            nk.draw_text(
-                Rect {
-                    x: rect.x + pad,
-                    y: rect.y + 10.0 + title_h,
-                    w: rect.w - pad - 12.0,
-                    h: body_h,
-                },
-                &card.body,
+            overlay::line(
+                nk,
+                rect,
+                rect.y + TITLE_Y + 2.0 + title_h,
                 false,
-                faded(dim, alpha),
+                (&card.body, faded(colors.dim, alpha)),
+                ("", colors.dim),
             );
 
             // How long it has left, running down along the bottom

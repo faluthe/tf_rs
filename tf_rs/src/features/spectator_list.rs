@@ -1,18 +1,18 @@
-use nuklear::{
-    Nuklear, Rect,
-    flags::{PanelFlags, TextAlignment},
-};
+use nuklear::{Color, Nuklear};
 
 use crate::{
     config::Config,
+    features::overlay::{self, Grab, Row},
     globals::Globals,
     interfaces::{Interfaces, Surface},
     types::{Player, rgba},
 };
 
-/// Draw who's spectating us when the list is on, and whether the aimbot should hold off for them.
-/// Spectators count whether or not the list is drawn.
-pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
+static GRAB: Grab = Grab::new();
+
+/// Who's spectating us and whether the aimbot should hold off for them, drawn when the list is on.
+/// Spectators count whether or not the list is drawn. Also returns where the list was dragged to.
+pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> (bool, Option<(f32, f32)>) {
     let mut spectators = Vec::new();
     let local = if localplayer.is_dead() {
         localplayer.observer_target()
@@ -21,7 +21,7 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
     };
 
     let Some(local) = local else {
-        return false;
+        return (false, None);
     };
 
     let mut is_spectated = false;
@@ -42,64 +42,47 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> bool {
                 continue;
             }
 
+            // Firstperson sees what we see, so it stands out
             let (observer_mode, color) = match player.observer_mode() {
-                1 => ("Deathcam", &rgba::WHITE),
-                2 => ("Freecam", &rgba::WHITE),
-                3 => ("Fixed", &rgba::WHITE),
+                1 => ("Deathcam", None),
+                2 => ("Freecam", None),
+                3 => ("Fixed", None),
                 4 => {
                     is_spectated |= disable != 0;
-                    ("Firstperson", &rgba::RED)
+                    ("Firstperson", Some(Color::ERROR))
                 }
                 5 => {
                     is_spectated |= disable == 1;
-                    ("Thirdperson", &rgba::WHITE)
+                    ("Thirdperson", None)
                 }
-                6 => ("Point of Interest", &rgba::WHITE),
-                7 => ("Roaming", &rgba::WHITE),
-                _ => ("Unknown", &rgba::WHITE),
+                6 => ("Point of Interest", None),
+                7 => ("Roaming", None),
+                _ => ("Unknown", None),
             };
 
             let name = Interfaces::engine_client().get_player_info(i).name;
-            let spectator = format!(
-                "[{}] {}",
-                observer_mode,
-                str::from_utf8(&name).unwrap_or("").trim_end_matches('\0')
-            );
-
-            spectators.push((spectator, color));
+            spectators.push(Row {
+                left: str::from_utf8(&name)
+                    .unwrap_or("")
+                    .trim_end_matches('\0')
+                    .to_string(),
+                right: observer_mode.to_string(),
+                right_color: color,
+            });
         }
     }
 
-    if !config.spectator_list || spectators.is_empty() {
-        return is_spectated;
+    if !config.spectator_list {
+        return (is_spectated, None);
     }
-
-    let (screen_w, screen_h) = Interfaces::engine_client().get_screen_size();
-    let row_h = 20.0;
-    let w = 300.0;
-    let h = spectators.len() as f32 * row_h + 45.0;
-    let x = screen_w as f32 - w;
-    let y = screen_h as f32 / 3.0;
-
-    if nk.begin(
-        "Spectators",
-        PanelFlags::TITLE | PanelFlags::NO_SCROLLBAR,
-        Rect { x, y, w, h },
-    ) {
-        for (spec, color) in spectators {
-            nk.row_dynamic(20.0, 1).colored_label(
-                spec.as_str(),
-                TextAlignment::LEFT,
-                color.r,
-                color.g,
-                color.b,
-                color.a,
-            );
-        }
-    }
-    nk.end();
-
-    is_spectated
+    let side = if spectators.is_empty() {
+        String::new()
+    } else {
+        spectators.len().to_string()
+    };
+    let pos = (config.layout.spectators_x, config.layout.spectators_y);
+    let moved = overlay::list(nk, &GRAB, "Spectators", &side, pos, &spectators);
+    (is_spectated, moved)
 }
 
 /// Red text under the crosshair, below the blast jump indicator, while the aimbot is holding off

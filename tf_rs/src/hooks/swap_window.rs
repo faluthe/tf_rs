@@ -38,24 +38,32 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     }
 
     shot_feed::frame();
-    let (notifications_moved, binds_moved, is_spectated) = {
+    let (moved, is_spectated) = {
         let config = Config::read();
-        let is_spectated =
+        let spectators =
             localplayer.map(|localplayer| spectator_list::draw(&localplayer, &config, &nuklear));
-        let notifications_moved = notifications::draw(&nuklear, &config);
-        let binds_moved = in_game.then(|| binds::draw(&nuklear, &config)).flatten();
-        (notifications_moved, binds_moved, is_spectated)
+        let moved = [
+            notifications::draw(&nuklear, &config),
+            in_game.then(|| binds::draw(&nuklear, &config)).flatten(),
+            spectators.and_then(|(_, moved)| moved),
+        ];
+        (moved, spectators.map(|(is_spectated, _)| is_spectated))
     };
     if let Some(is_spectated) = is_spectated {
         Globals::write().is_spectated = is_spectated;
     }
-    if let Some((x, y)) = notifications_moved {
+    if moved.iter().any(Option::is_some) {
         let layout = &mut Config::write().layout;
-        (layout.notifications_x, layout.notifications_y) = (x.round() as i32, y.round() as i32);
-    }
-    if let Some((x, y)) = binds_moved {
-        let layout = &mut Config::write().layout;
-        (layout.binds_x, layout.binds_y) = (x.round() as i32, y.round() as i32);
+        let fields = [
+            (&mut layout.notifications_x, &mut layout.notifications_y),
+            (&mut layout.binds_x, &mut layout.binds_y),
+            (&mut layout.spectators_x, &mut layout.spectators_y),
+        ];
+        for ((x, y), moved) in fields.into_iter().zip(moved) {
+            if let Some((nx, ny)) = moved {
+                (*x, *y) = (nx.round() as i32, ny.round() as i32);
+            }
+        }
     }
 
     nuklear.render();

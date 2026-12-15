@@ -64,6 +64,9 @@ struct_with_serialize! {
         /// Top left of the bind list
         pub binds_x: i32,
         pub binds_y: i32,
+        /// Top left of the spectator list, kept on screen
+        pub spectators_x: i32,
+        pub spectators_y: i32,
     }
 }
 
@@ -74,6 +77,9 @@ impl Default for LayoutConfig {
             notifications_y: 300,
             binds_x: 60,
             binds_y: 700,
+            // Against the right edge
+            spectators_x: i32::MAX,
+            spectators_y: 360,
         }
     }
 }
