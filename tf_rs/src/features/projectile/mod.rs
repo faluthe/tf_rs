@@ -18,6 +18,7 @@ use crate::{
     config::Config,
     features::{
         aimbot::{self, Pick, Selected},
+        binds::Bind,
         movesim::{MoveSim, Strafe},
         shot_feed,
     },
@@ -185,7 +186,7 @@ fn aim_and_fire(
     let settings = info.weapon.settings(&aim.weapons);
     let attacking = (cmd.buttons & ATTACK) != 0;
     let key = aim.key.use_key;
-    let key_down = Globals::read().aimbot_key_down;
+    let key_down = Bind::Aim.active();
     // Shots fired by hand are taken whatever their chance, only the key holds out for a likely one
     let hit_chance = settings.hit_chance as f32 / 100.0;
     let min_chance = if key && key_down { hit_chance } else { 0.0 };

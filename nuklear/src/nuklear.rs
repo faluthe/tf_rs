@@ -14,7 +14,7 @@ use nuklear_sys::{
 
 use crate::{
     Rect,
-    context::Context,
+    context::{Context, TextFont},
     flags::{PanelFlags, TextAlignment},
     input::Input,
     style::{Color, Font, Palette},
@@ -64,12 +64,6 @@ impl Nuklear {
         }
     }
 
-    pub fn begin<T: Into<Vec<u8>>>(&self, title: T, flags: PanelFlags, size: Rect) -> bool {
-        self.context
-            .begin(CString::new(title).unwrap(), size.into(), flags.bits())
-            != 0
-    }
-
     /// `begin` with its own background color, which may be transparent
     pub fn begin_bg<T: Into<Vec<u8>>>(
         &self,
@@ -101,20 +95,6 @@ impl Nuklear {
 
     pub fn row_dynamic(&self, height: f32, cols: i32) -> &Self {
         self.context.row_dynamic(height, cols);
-        self
-    }
-
-    pub fn colored_label<T: Into<Vec<u8>>>(
-        &self,
-        text: T,
-        alignment: TextAlignment,
-        r: u8,
-        g: u8,
-        b: u8,
-        a: u8,
-    ) -> &Self {
-        self.context
-            .colored_label(CString::new(text).unwrap(), alignment as u32, r, g, b, a);
         self
     }
 
@@ -266,14 +246,14 @@ impl Nuklear {
         self
     }
 
-    /// Height of a line in the bold heading font, or the current font
-    pub fn font_height(&self, heading: bool) -> f32 {
-        self.context.font_height(heading)
+    /// Height of a line in one of the menu's fonts
+    pub fn font_height(&self, font: TextFont) -> f32 {
+        self.context.font_height(font)
     }
 
-    /// Width of `text` in the bold heading font, or the current font
-    pub fn font_text_width(&self, text: &str, heading: bool) -> f32 {
-        self.context.font_text_width(text, heading)
+    /// Width of `text` in one of the menu's fonts
+    pub fn font_text_width(&self, text: &str, font: TextFont) -> f32 {
+        self.context.font_text_width(text, font)
     }
 
     /// Fill `rect`, in screen space, on the current window. Drawn over its widgets and cut
@@ -282,9 +262,9 @@ impl Nuklear {
         self.context.canvas_fill_rect(rect.into(), rounding, color);
     }
 
-    /// Draw `text` at the top left of `rect`, in screen space, on the current window, in the
-    /// bold heading font or the current font. Cut to fit the width.
-    pub fn draw_text(&self, rect: Rect, text: &str, heading: bool, color: Color) {
-        self.context.canvas_text(rect.into(), text, heading, color);
+    /// Draw `text` at the top left of `rect`, in screen space, on the current window, in one of
+    /// the menu's fonts. Cut to fit the width.
+    pub fn draw_text(&self, rect: Rect, text: &str, font: TextFont, color: Color) {
+        self.context.canvas_text(rect.into(), text, font, color);
     }
 }

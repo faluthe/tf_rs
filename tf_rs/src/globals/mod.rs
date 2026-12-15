@@ -2,15 +2,13 @@ use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use once_cell::sync::Lazy;
 
-use crate::types::Vec3;
+use crate::{features::binds::Bind, types::Vec3};
 
 #[derive(Default)]
 pub struct Globals {
     pub target: Option<Target>,
-    pub aimbot_key_down: bool,
-    pub aimbot_key_editing: bool,
-    pub thirdperson_pressed: bool,
-    pub thirdperson_key_editing: bool,
+    /// Bind whose key the next press sets
+    pub editing_bind: Option<Bind>,
     pub is_spectated: bool,
     pub unload_requested: bool,
     pub prediction: Option<PredictionPaths>,

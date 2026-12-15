@@ -9,12 +9,11 @@ use std::{
 use nuklear_sys::{
     GLEW_OK, SDL_Event, SDL_GL_CreateContext, SDL_GL_GetCurrentContext, SDL_GLContext, SDL_Window,
     glewInit, nk_anti_aliasing_NK_ANTI_ALIASING_ON, nk_begin, nk_bool, nk_button_label,
-    nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_color, nk_combo_begin_label, nk_combo_end,
-    nk_context, nk_draw_text, nk_end, nk_fill_rect, nk_flags, nk_font, nk_font_atlas,
+    nk_buttons_NK_BUTTON_LEFT, nk_checkbox_label, nk_combo_begin_label, nk_combo_end, nk_context,
+    nk_draw_text, nk_end, nk_fill_rect, nk_flags, nk_font, nk_font_atlas,
     nk_font_atlas_add_from_memory, nk_image, nk_input_begin, nk_input_end,
-    nk_input_has_mouse_click_down_in_rect, nk_input_is_key_released,
-    nk_input_is_mouse_hovering_rect, nk_label_colored, nk_layout_row_dynamic, nk_rect,
-    nk_sdl_font_stash_begin, nk_sdl_font_stash_end, nk_sdl_handle_event, nk_sdl_init,
+    nk_input_has_mouse_click_down_in_rect, nk_input_is_mouse_hovering_rect, nk_layout_row_dynamic,
+    nk_rect, nk_sdl_font_stash_begin, nk_sdl_font_stash_end, nk_sdl_handle_event, nk_sdl_init,
     nk_sdl_render, nk_selectable_label, nk_spacer, nk_stroke_line, nk_style_item_color,
     nk_style_pop_font, nk_style_push_font, nk_style_set_font, nk_text_alignment_NK_TEXT_CENTERED,
     nk_user_font, nk_vec2, nk_widget_bounds, nk_widget_width, nk_window_flags_NK_WINDOW_HIDDEN,
@@ -23,9 +22,7 @@ use nuklear_sys::{
 
 use crate::{
     icon::Icon,
-    style::{
-        BRAND_SIZE, Color, FONT_HEADING, FONT_PROGGY, Font, HEADING_SIZE, Palette, TITLE_SIZE,
-    },
+    style::{Color, Font, Palette},
 };
 
 static CONTEXT: OnceLock<Context> = OnceLock::new();
@@ -39,9 +36,9 @@ pub enum TextFont {
     Body,
     /// The configured menu font a size smaller
     Small,
-    /// Bold, for card titles
+    /// Card titles, the configured menu font a size smaller
     Title,
-    /// Bold, a size up from `Title`, for the menu's name
+    /// The menu's name, the configured menu font
     Brand,
     /// Monospace at its body size, for the log
     Mono,
@@ -56,9 +53,6 @@ pub(crate) struct Context {
     fonts: [*mut nk_font; Font::ALL.len()],
     /// Indexed like `Font::ALL`, a size smaller
     small_fonts: [*mut nk_font; Font::ALL.len()],
-    heading_font: *mut nk_font,
-    title_font: *mut nk_font,
-    brand_font: *mut nk_font,
     /// Indexed like `Icon::ALL`, None if the icon failed to load
     icons: [Option<nk_image>; Icon::ALL.len()],
 }
@@ -107,9 +101,6 @@ impl Context {
                 let (data, _, size) = f.data();
                 add(data, size)
             });
-            let heading_font = add(FONT_HEADING, HEADING_SIZE);
-            let title_font = add(FONT_HEADING, TITLE_SIZE);
-            let brand_font = add(FONT_PROGGY, BRAND_SIZE);
             nk_sdl_font_stash_end();
 
             let icons = Icon::ALL.map(Icon::load);
@@ -123,9 +114,6 @@ impl Context {
                 new_ctx,
                 fonts,
                 small_fonts,
-                heading_font,
-                title_font,
-                brand_font,
                 icons,
             }
         })
@@ -134,13 +122,6 @@ impl Context {
     pub(crate) fn row_dynamic(&self, height: f32, cols: i32) {
         unsafe {
             nk_layout_row_dynamic(self.nk_ctx, height, cols);
-        }
-    }
-
-    pub(crate) fn colored_label(&self, text: CString, alignment: u32, r: u8, g: u8, b: u8, a: u8) {
-        unsafe {
-            let color = nk_color { r, g, b, a };
-            nk_label_colored(self.nk_ctx, text.as_ptr(), alignment, color);
         }
     }
 
@@ -185,10 +166,6 @@ impl Context {
         unsafe { nk_sdl_handle_event(event) }
     }
 
-    pub(crate) fn begin(&self, title: CString, bounds: nk_rect, flags: nk_flags) -> nk_bool {
-        unsafe { nk_begin(self.nk_ctx, title.as_ptr(), bounds, flags) }
-    }
-
     pub(crate) fn end(&self) {
         unsafe {
             nk_end(self.nk_ctx);
@@ -205,10 +182,6 @@ impl Context {
                 MAX_ELEMENT_MEMORY,
             )
         }
-    }
-
-    pub(crate) fn _is_key_released(&self, key: u32) -> bool {
-        unsafe { nk_input_is_key_released(&(*self.nk_ctx).input, key) != 0 }
     }
 
     pub(crate) fn combo_begin_label(&self, label: CString) -> bool {
@@ -397,10 +370,8 @@ impl Context {
             .position(|f| *f == Font::Cousine)
             .unwrap_or(0);
         let f = match font {
-            TextFont::Body => self.fonts[body],
-            TextFont::Small => self.small_fonts[body],
-            TextFont::Title => self.title_font,
-            TextFont::Brand => self.brand_font,
+            TextFont::Body | TextFont::Brand => self.fonts[body],
+            TextFont::Small | TextFont::Title => self.small_fonts[body],
             TextFont::Mono => self.fonts[mono],
         };
         unsafe { &(*f).handle }
@@ -411,26 +382,15 @@ impl Context {
         self.icons[icon.index()]
     }
 
-    /// Font handle for drawing, the heading font or the current one
-    fn draw_font(&self, heading: bool) -> *const nk_user_font {
-        unsafe {
-            if heading {
-                &(*self.heading_font).handle
-            } else {
-                (*self.nk_ctx).style.font
-            }
-        }
+    /// Height of a line in one of the menu's fonts
+    pub(crate) fn font_height(&self, font: TextFont) -> f32 {
+        unsafe { (*self.text_font(font)).height }
     }
 
-    /// Height of a line in the heading font or the current one
-    pub(crate) fn font_height(&self, heading: bool) -> f32 {
-        unsafe { (*self.draw_font(heading)).height }
-    }
-
-    /// Width of `text` in pixels in the heading font or the current one
-    pub(crate) fn font_text_width(&self, text: &str, heading: bool) -> f32 {
+    /// Width of `text` in pixels in one of the menu's fonts
+    pub(crate) fn font_text_width(&self, text: &str, font: TextFont) -> f32 {
         unsafe {
-            let font = self.draw_font(heading);
+            let font = self.text_font(font);
             match (*font).width {
                 Some(width) => width(
                     (*font).userdata,
@@ -456,14 +416,14 @@ impl Context {
     }
 
     /// Draw `text` from the top left of `rect` on the current window's canvas, cut to its width
-    pub(crate) fn canvas_text(&self, rect: nk_rect, text: &str, heading: bool, color: Color) {
+    pub(crate) fn canvas_text(&self, rect: nk_rect, text: &str, font: TextFont, color: Color) {
         unsafe {
             nk_draw_text(
                 nk_window_get_canvas(self.nk_ctx),
                 rect,
                 text.as_ptr() as *const _,
                 text.len() as i32,
-                self.draw_font(heading),
+                self.text_font(font),
                 Color::TRANSPARENT.into(),
                 color.into(),
             );

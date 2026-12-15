@@ -1,5 +1,6 @@
 pub mod aimbot;
 pub mod backtrack;
+pub mod binds;
 pub mod blast_jump;
 pub mod chams;
 pub mod engine_prediction;
@@ -11,6 +12,7 @@ pub mod menu;
 pub mod movement;
 pub mod movesim;
 pub mod notifications;
+pub mod overlay;
 pub mod pickups;
 pub mod preview;
 pub mod projectile;

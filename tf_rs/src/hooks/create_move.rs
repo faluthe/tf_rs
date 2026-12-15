@@ -3,18 +3,17 @@ use std::ffi::c_void;
 use crate::{
     config::Config,
     features::{
-        aimbot, backtrack, engine_prediction::Prediction, fake_ping, movement, projectile, sticky,
+        aimbot, backtrack, binds::Bind, engine_prediction::Prediction, fake_ping, movement,
+        projectile, sticky,
     },
-    globals::Globals,
     helpers,
     hooks::Hooks,
     interfaces::Interfaces,
     types::UserCmd,
 };
 
-/// Thirdperson toggle state
+/// Thirdperson state last set on the player
 static mut TP: i32 = 0;
-static mut LAST_TP: bool = false;
 
 /// Put the local player back in firstperson if we left them in thirdperson.
 pub fn reset_thirdperson() {
@@ -70,20 +69,12 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
     drop(prediction);
     movement::fix_movement(unsafe { &mut *cmd }, move_angles);
 
-    let pressed = Globals::read().thirdperson_pressed;
+    let tp = Bind::Thirdperson.on(&config) as i32;
     unsafe {
-        if !config.thirdperson.use_key {
-            // Turned off from the menu while in thirdperson
-            if TP != 0 {
-                TP = 0;
-                localplayer.set_thirdperson(TP);
-            }
-        } else if pressed && !LAST_TP {
-            TP = if TP == 0 { 1 } else { 0 };
+        if tp != TP {
+            TP = tp;
             localplayer.set_thirdperson(TP);
         }
-
-        LAST_TP = pressed;
     }
 
     if config.aimbot.silent_aim { 0 } else { rc }

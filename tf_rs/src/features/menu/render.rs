@@ -3,16 +3,18 @@
 use nuklear::{Align, Nuklear, Rect, Strip, TextFont, kit::metrics::*};
 
 use super::{
-    Ui,
-    model::{Card, Kind, Max, Multi, Row},
+    CardView, Ui,
+    model::{Kind, Max, Multi, Row},
     popups::{ColorTarget, PopupKind},
 };
 use crate::{
     config::{ChamsGroupConfig, Config},
-    features::chams,
+    features::{binds::Mode, chams},
     globals::Globals,
 };
 
+/// Width of a bind's hold or toggle dropdown
+const MODE_W: f32 = 76.0;
 /// Width of a multi-check dropdown in a row
 const MULTI_W: f32 = 200.0;
 /// Width of a chams material dropdown
@@ -50,18 +52,14 @@ pub fn card_height(rows: &[&Row], config: &Config, avail: f32) -> f32 {
     CARD_CHROME_H + rows_height(rows.iter().copied(), config, avail)
 }
 
-/// Draw `card` at `r` with only `rows` of it, titled `title`. `gate` is whatever the card sits
-/// under, e.g. the sub-tab's checkbox.
-pub fn draw_card(
-    nk: &Nuklear,
-    card: &Card,
-    rows: &[&Row],
-    title: &str,
-    r: Rect,
-    config: &mut Config,
-    gate: bool,
-    ui: &mut Ui,
-) {
+/// Draw the card at `r`, with only the rows and title it's shown with
+pub fn draw_card(nk: &Nuklear, view: &CardView, r: Rect, config: &mut Config, ui: &mut Ui) {
+    let CardView {
+        card,
+        rows,
+        title,
+        gate,
+    } = view;
     let gated = !gate || card.gates.iter().any(|g| !g(config));
     if gated {
         nk.fade_push(0.4, true);
@@ -111,17 +109,24 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
     let label = row.label.text(config);
     let mut s = Strip::new(r);
     match &row.kind {
-        Kind::Toggle { on, color, key } => {
-            if let Some(k) = key {
-                let kc = (k.key)(config);
-                let name = Nuklear::key_name(kc.code, kc.is_mouse_button);
-                let mut g = Globals::write();
-                let editing = (k.editing)(&mut g);
-                let w = nk.keybind_width(if *editing { "..." } else { &name });
-                if nk.keybind(s.right(w), &name, *editing, *on(config)) {
-                    *editing = !*editing;
-                }
+        Kind::Bind(bind) => {
+            let mode = bind.mode(config);
+            let mut index = Mode::ALL.iter().position(|&m| m == mode).unwrap_or(0);
+            let key = bind.key_mut(config);
+            let name = Nuklear::key_name(key.code, key.is_mouse_button);
+            let mut g = Globals::write();
+            let editing = g.editing_bind == Some(*bind);
+            let w = nk.keybind_width(if editing { "..." } else { &name });
+            if nk.keybind(s.right(w), &name, editing, key.use_key) {
+                g.editing_bind = (!editing).then_some(*bind);
             }
+            drop(g);
+            if nk.select(s.right(MODE_W), &Mode::NAMES, &mut index) {
+                bind.set_mode(config, Mode::ALL[index]);
+            }
+            nk.check(s.rest(), &label, &mut bind.key_mut(config).use_key);
+        }
+        Kind::Toggle { on, color } => {
             if let Some(c) = color {
                 let target = ColorTarget::Field(*c);
                 color_swatch(nk, s.right(SWATCH_W), target, &label, 0, config, ui);

@@ -4,6 +4,7 @@ use crate::{
     config::{AimbotConfig, Config},
     features::{
         backtrack::{self, Choice},
+        binds::Bind,
         melee, projectile,
     },
     globals::{Globals, Target},
@@ -94,7 +95,7 @@ fn aim_hitscan(
         return choice;
     }
 
-    let key_down = config.aimbot.key.use_key && Globals::read().aimbot_key_down;
+    let key_down = Bind::Aim.on(config);
     let attacking = (cmd.buttons & Buttons::InAttack as i32) != 0;
 
     if wants_aim(&config.aimbot, key_down, attacking) && localplayer.can_attack() {

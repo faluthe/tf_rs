@@ -7,8 +7,8 @@ use nuklear::{Color, Icon, Nuklear, Rect};
 
 use super::Ui;
 use crate::{
-    config::{ChamsGroupConfig, ChamsTargetConfig, Config, KeyConfig},
-    globals::Globals,
+    config::{ChamsGroupConfig, ChamsTargetConfig, Config},
+    features::binds::Bind,
 };
 
 /// Reaches a setting inside the config
@@ -44,12 +44,6 @@ impl Label {
             Label::Dyn(f) => Cow::Owned(f(config)),
         }
     }
-}
-
-/// A key setting and the flag that has the next key press bind it
-pub struct Key {
-    pub key: Get<KeyConfig>,
-    pub editing: fn(&mut Globals) -> &mut bool,
 }
 
 #[derive(Clone)]
@@ -90,12 +84,13 @@ pub enum Max {
 }
 
 pub enum Kind {
-    /// Checkbox, optionally with a color and a key
+    /// Checkbox, optionally with a color
     Toggle {
         on: Get<bool>,
         color: Option<Get<Color>>,
-        key: Option<Key>,
     },
+    /// Checkbox for whether the bind is used, and its key
+    Bind(Bind),
     Slider {
         value: Get<i32>,
         min: i32,
@@ -185,11 +180,7 @@ pub struct Tab {
 pub fn toggle(label: &'static str, on: Get<bool>) -> Row {
     Row {
         label: Label::Static(label),
-        kind: Kind::Toggle {
-            on,
-            color: None,
-            key: None,
-        },
+        kind: Kind::Toggle { on, color: None },
         dep: None,
         show: None,
     }
@@ -201,26 +192,16 @@ pub fn toggle_color(label: &'static str, on: Get<bool>, color: Get<Color>) -> Ro
         kind: Kind::Toggle {
             on,
             color: Some(color),
-            key: None,
         },
         dep: None,
         show: None,
     }
 }
 
-pub fn toggle_key(
-    label: &'static str,
-    on: Get<bool>,
-    key: Get<KeyConfig>,
-    editing: fn(&mut Globals) -> &mut bool,
-) -> Row {
+pub fn bind(label: &'static str, bind: Bind) -> Row {
     Row {
         label: Label::Static(label),
-        kind: Kind::Toggle {
-            on,
-            color: None,
-            key: Some(Key { key, editing }),
-        },
+        kind: Kind::Bind(bind),
         dep: None,
         show: None,
     }

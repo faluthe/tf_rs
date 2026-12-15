@@ -13,10 +13,11 @@ use crate::{
     features::{
         aimbot::{self, Pick, Selected},
         backtrack::{self, Choice},
+        binds::Bind,
         engine_prediction,
         movesim::{MoveSim, Strafe},
     },
-    globals::{Globals, Target},
+    globals::Target,
     helpers,
     interfaces::Interfaces,
     types::{Hull, Player, UserCmd, Vec3, Weapon, user_cmd::Buttons},
@@ -288,7 +289,7 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         return Choice::Auto;
     };
 
-    let key_down = Globals::read().aimbot_key_down;
+    let key_down = Bind::Aim.active();
     let wants = aimbot::wants_aim(aim, key_down, (cmd.buttons & Buttons::InAttack as i32) != 0);
     let auto_swing = aim.auto_swing && (!aim.key.use_key || key_down);
     let attack = !swinging && can_attack && (auto_swing || backstab_only);
