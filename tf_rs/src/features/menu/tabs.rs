@@ -687,7 +687,14 @@ fn misc() -> Tab {
         vec![Block::two(
             vec![Card::new(
                 "Movement",
-                vec![toggle("Bunnyhop", get!(bunnyhop))],
+                vec![
+                    toggle("Bunnyhop", get!(bunnyhop)),
+                    select(
+                        "Autostrafe",
+                        get!(autostrafe),
+                        &["Off", "Mouse", "Directional"],
+                    ),
+                ],
             )],
             vec![
                 Card::new(

@@ -59,6 +59,7 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
 
     projectile::take_back_out(unsafe { &mut *cmd });
     movement::bunnyhop(&localplayer, cmd, &config);
+    movement::autostrafe(&localplayer, unsafe { &mut *cmd }, &config);
     let move_angles = unsafe { (*cmd).view_angles };
     let prediction = Prediction::start(&localplayer, cmd);
     let choice = aimbot::run(&localplayer, cmd, &config);

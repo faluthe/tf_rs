@@ -38,6 +38,7 @@ struct_with_serialize! {
     #[derive(Default, Clone)]
     pub struct Config {
         pub bunnyhop: bool,
+        pub autostrafe: usize,
         pub esp: ESPConfig,
         pub aimbot: AimbotConfig,
         pub backtrack: BacktrackConfig,
