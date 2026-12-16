@@ -13,13 +13,6 @@ fn category(i: usize) -> String {
     player_db::get_names()[i].clone()
 }
 
-/// "None", then the player categories
-fn category_options() -> Vec<String> {
-    let mut list = vec!["None".to_string()];
-    list.extend(player_db::get_names());
-    list
-}
-
 fn theme_options() -> Vec<String> {
     theme::THEMES.iter().map(|t| t.name.to_string()).collect()
 }
@@ -134,24 +127,37 @@ fn aimbot() -> Tab {
                             vec![
                                 item("Invisible", get!(aimbot.ignore.invisible)),
                                 item("Ubercharged", get!(aimbot.ignore.ubercharged)),
-                                item("", get!(aimbot.ignore.category1)).label_dyn(|_| category(0)),
-                                item("", get!(aimbot.ignore.category2)).label_dyn(|_| category(1)),
-                                item("", get!(aimbot.ignore.category3)).label_dyn(|_| category(2)),
-                                item("", get!(aimbot.ignore.category4)).label_dyn(|_| category(3)),
+                                item("", get!(aimbot.ignore.categories.category1))
+                                    .label_dyn(|_| category(0)),
+                                item("", get!(aimbot.ignore.categories.category2))
+                                    .label_dyn(|_| category(1)),
+                                item("", get!(aimbot.ignore.categories.category3))
+                                    .label_dyn(|_| category(2)),
+                                item("", get!(aimbot.ignore.categories.category4))
+                                    .label_dyn(|_| category(3)),
                             ],
                         )
                         .on_change(|c| {
                             let a = &mut c.aimbot;
-                            if a.ignore.category(a.priority_category) {
-                                a.priority_category = 0;
-                            }
+                            a.prioritize.remove(&a.ignore.categories);
                         }),
-                        select("Prioritize", get!(aimbot.priority_category), &[])
-                            .options_dyn(category_options)
-                            .on_change(|c| {
-                                let a = &mut c.aimbot;
-                                a.ignore.clear_category(a.priority_category);
-                            }),
+                        multi(
+                            "Prioritize",
+                            vec![
+                                item("", get!(aimbot.prioritize.category1))
+                                    .label_dyn(|_| category(0)),
+                                item("", get!(aimbot.prioritize.category2))
+                                    .label_dyn(|_| category(1)),
+                                item("", get!(aimbot.prioritize.category3))
+                                    .label_dyn(|_| category(2)),
+                                item("", get!(aimbot.prioritize.category4))
+                                    .label_dyn(|_| category(3)),
+                            ],
+                        )
+                        .on_change(|c| {
+                            let a = &mut c.aimbot;
+                            a.ignore.categories.remove(&a.prioritize);
+                        }),
                     ],
                 )
                 .gate(aim),

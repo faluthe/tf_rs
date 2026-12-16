@@ -651,7 +651,8 @@ struct_with_serialize! {
         pub close_hit_chance: i32,
         pub draw_fov: bool,
         pub ignore: IgnoreConfig,
-        pub priority_category: usize,
+        /// Player categories aimed at before anyone else
+        pub prioritize: CategorySet,
         pub disable_when_spectated: usize,
         /// Keeps the aimbot on while spectated
         pub spectated_key: KeyConfig,
@@ -705,6 +706,14 @@ struct_with_serialize! {
     pub struct IgnoreConfig {
         pub invisible: bool,
         pub ubercharged: bool,
+        pub categories: CategorySet,
+    }
+}
+
+struct_with_serialize! {
+    /// Some of the player categories
+    #[derive(Default, Clone)]
+    pub struct CategorySet {
         pub category1: bool,
         pub category2: bool,
         pub category3: bool,
@@ -754,9 +763,9 @@ struct_with_serialize! {
     }
 }
 
-impl IgnoreConfig {
-    /// Whether players of the category with index `category` are ignored, 0 being no category
-    pub fn category(&self, category: usize) -> bool {
+impl CategorySet {
+    /// Whether the category with index `category` is in the set, 0 being no category
+    pub fn contains(&self, category: usize) -> bool {
         match category {
             1 => self.category1,
             2 => self.category2,
@@ -766,19 +775,16 @@ impl IgnoreConfig {
         }
     }
 
-    pub fn any_category(&self) -> bool {
-        (1..=4).any(|i| self.category(i))
+    pub fn any(&self) -> bool {
+        self.category1 || self.category2 || self.category3 || self.category4
     }
 
-    /// Stop ignoring the category with index `category`
-    pub fn clear_category(&mut self, category: usize) {
-        match category {
-            1 => self.category1 = false,
-            2 => self.category2 = false,
-            3 => self.category3 = false,
-            4 => self.category4 = false,
-            _ => {}
-        }
+    /// Take the categories in `other` out of the set
+    pub fn remove(&mut self, other: &CategorySet) {
+        self.category1 &= !other.category1;
+        self.category2 &= !other.category2;
+        self.category3 &= !other.category3;
+        self.category4 &= !other.category4;
     }
 }
 
@@ -808,7 +814,7 @@ impl Default for AimbotConfig {
             close_hit_chance: 25,
             draw_fov: false,
             ignore: Default::default(),
-            priority_category: 0,
+            prioritize: Default::default(),
             disable_when_spectated: 0,
             spectated_key: KeyConfig::default(),
             disable_key: KeyConfig::default(),

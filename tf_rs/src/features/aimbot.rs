@@ -174,7 +174,7 @@ fn player_category(index: i32) -> usize {
 }
 
 /// The enemies inside the field of view, ranked nearest the crosshair for their range with the
-/// priority category first and the ignored ones left out. `player` gives the point a player is
+/// prioritized categories first and the ignored ones left out. `player` gives the point a player is
 /// ranked by along with what to keep about them, none to pass them over. With `buildings` enemy
 /// buildings are ranked by their middle.
 pub fn rank<T>(
@@ -187,11 +187,11 @@ pub fn rank<T>(
     let aim = crosshair.aim;
     let mut ranked: Vec<(bool, f32, Selected<T>)> = Vec::new();
 
-    let categories = aim.ignore.any_category() || aim.priority_category > 0;
+    let categories = aim.ignore.categories.any() || aim.prioritize.any();
     for (i, p) in helpers::enemies(localplayer, &aim.ignore) {
         let category = if categories { player_category(i) } else { 0 };
-        let priority = aim.priority_category > 0 && category == aim.priority_category;
-        if !priority && aim.ignore.category(category) {
+        let priority = aim.prioritize.contains(category);
+        if !priority && aim.ignore.categories.contains(category) {
             continue;
         }
         let Some((point, data)) = player(i, &p) else {
