@@ -482,20 +482,20 @@ pub fn draw_prediction(surface: &Surface, config: &Config) {
 
     // A copy, nothing is drawn while holding the lock, and only while it's still shown
     let now = Interfaces::global_vars().realtime;
-    let fade_time = aim.shot_fade as f32 / 1000.0;
+    let shown = aim.shot_fade_delay as f32 / 1000.0;
     let (fired, preview) = {
         let g = Globals::read();
         let fired = g
             .prediction
             .as_ref()
-            .filter(|p| now < p.fired_at + SHOT_SHOWN + fade_time)
+            .filter(|p| now < p.fired_at + shown + SHOT_FADE)
             .cloned();
         let preview = g.aim_preview.filter(|(_, until)| now <= *until);
         (fired, preview)
     };
     if let Some(paths) = fired {
         // Held, then faded out, the next shot fired replaces it straight away
-        let left = (paths.fired_at + SHOT_SHOWN + fade_time - now) / fade_time;
+        let left = (paths.fired_at + shown + SHOT_FADE - now) / SHOT_FADE;
         let fade = |c: &Color| Color {
             a: (c.a as f32 * left.clamp(0.0, 1.0)) as u8,
             ..*c
@@ -530,8 +530,8 @@ pub fn draw_prediction(surface: &Surface, config: &Config) {
     }
 }
 
-/// Seconds a fired shot's paths are drawn in full
-const SHOT_SHOWN: f32 = 5.0;
+/// Seconds a fired shot's paths take to fade out
+const SHOT_FADE: f32 = 1.0;
 /// Half the width of the boxes marking where projectiles land
 const LANDING_SIZE: f32 = 3.0;
 /// Lines around the circle a blast still counts as a hit within
