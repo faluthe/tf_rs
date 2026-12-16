@@ -679,6 +679,8 @@ struct_with_serialize! {
         pub shot_marker: usize,
         /// Where the target of a fired shot was predicted to go
         pub target_path_color: Color,
+        /// How long a fired shot's paths take to fade out, in milliseconds
+        pub shot_fade: i32,
         /// Draw where a shot along the view would go, every frame
         pub draw_view_path: bool,
         pub view_path_color: Color,
@@ -781,6 +783,7 @@ impl Default for AimbotConfig {
             shot_path_color: Color::hex(0xffd000),
             shot_marker: 0,
             target_path_color: Color::hex(0xffffff),
+            shot_fade: 1000,
             draw_view_path: false,
             view_path_color: Color::hex(0x00c8ff),
             view_path_marker: 0,

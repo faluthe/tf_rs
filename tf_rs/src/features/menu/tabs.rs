@@ -263,6 +263,7 @@ fn aimbot() -> Tab {
                             &["Cube", "Player box"],
                         ),
                         swatch("Target path", get!(aimbot.target_path_color)),
+                        slider("Fade time", get!(aimbot.shot_fade), 0, 5000, 100, " ms"),
                         toggle_color(
                             "View path",
                             get!(aimbot.draw_view_path),
