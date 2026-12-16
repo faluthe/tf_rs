@@ -244,6 +244,10 @@ fn aimbot() -> Tab {
                             &mut rows::weapon_settings(c).wait_for_shot
                         })
                         .show(|_| rows::weapon().throws()),
+                        toggle("Wait for arm time", |c| {
+                            &mut rows::weapon_settings(c).wait_for_arm
+                        })
+                        .show(|_| rows::weapon().arms()),
                         toggle("Charge with aim key", |c| {
                             &mut rows::weapon_settings(c).charge
                         })

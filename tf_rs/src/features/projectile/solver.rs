@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// How many ticks early the projectile can reach the target's box and still hit
-const EARLY_TICKS: i32 = 5;
+pub(super) const EARLY_TICKS: i32 = 5;
 /// Ticks of an arcing flight traced at once, short enough to stray under a unit from the arc
 const TRACE_STRIDE: usize = 5;
 
@@ -407,6 +407,54 @@ impl Solver<'_> {
             }
             if world.is_some() {
                 if !self.info.splash || trace.end_pos.distance_to(point) > tolerance {
+                    return Err(Reject::Blocked);
+                }
+                path.truncate(a + 1);
+                path.push(trace.end_pos);
+                return Ok(());
+            }
+        }
+        Err(Reject::Miss)
+    }
+
+    /// Whether a projectile that sticks to what it hits could come to rest within `tolerance`
+    /// under `point`
+    pub(super) fn floor_under(&self, point: &Vec3, target: &Entity, tolerance: f32) -> bool {
+        let (mins, maxs) = self.hull();
+        let trace = Interfaces::engine_trace().trace_hull(
+            point,
+            &(*point - Vec3::new(0.0, 0.0, tolerance)),
+            &mins,
+            &maxs,
+            self.mask(0),
+            &self.filter(target),
+        );
+        trace.start_solid || trace.did_hit()
+    }
+
+    /// Whether the projectile sticks to the world within `tolerance` of `point` by the end of
+    /// `path`, passing through where the target will be before they get there. If it does, `path`
+    /// is cut where it sticks.
+    pub(super) fn sticks(
+        &self,
+        path: &mut Vec<Vec3>,
+        target: &Entity,
+        point: &Vec3,
+        tolerance: f32,
+    ) -> Result<(), Reject> {
+        let (mins, maxs) = self.hull();
+        let filter = self.filter(target);
+        for (a, b) in self.segments(path.len()) {
+            let trace = Interfaces::engine_trace().trace_hull(
+                &path[a],
+                &path[b],
+                &mins,
+                &maxs,
+                self.mask(a),
+                &filter,
+            );
+            if trace.did_hit() {
+                if trace.end_pos.distance_to(point) > tolerance {
                     return Err(Reject::Blocked);
                 }
                 path.truncate(a + 1);

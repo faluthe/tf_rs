@@ -28,7 +28,7 @@ use crate::{
     types::{Entity, Hull, Player, UserCmd, Vec3, Weapon, user_cmd::Buttons},
 };
 use points::{SplashSpots, aim_points};
-use solver::{Solution, Solve, Solver};
+use solver::{EARLY_TICKS, Solution, Solve, Solver};
 use tracking::{landings, track_in_flight};
 use weapon::{ProjectileInfo, charge_time, weapon_info};
 
@@ -68,6 +68,7 @@ fn flight_scale(flight: f32) -> f32 {
 struct Found {
     index: i32,
     angles: Vec3,
+    /// Seconds after it leaves that it lands, or goes off when waiting for it to arm
     time: f32,
     /// Chance an explosive lands near enough to throw its target
     knockback: f32,
@@ -88,7 +89,7 @@ struct Shot {
 struct Hit {
     shot: Shot,
     point: Vec3,
-    /// Ticks after it leaves that it lands
+    /// Ticks after it leaves that it lands, or goes off when waiting for it to arm
     ticks: i32,
     /// Explodes, so it blasts them from where it lands even if they aren't where predicted.
     /// Explosives aimed at the body that miss land on whatever is right behind, logged shots
@@ -316,7 +317,7 @@ fn aim_and_fire(
 
     let fires = fires(&info, weapon, charging, can_attack, cmd.buttons);
     if fires && info.weapon.throws() {
-        // Stickies only throw them once they've armed and gone off
+        // Stickies only throw them once they've armed and gone off, if that wasn't waited for
         let armed = (info.arm_time - found.time).max(0.0);
         tracking::record(
             found.index,
@@ -449,6 +450,17 @@ fn find_shot(
     let max_ticks = ((aim.max_sim_time as f32 / 1000.0).min(info.lifetime) / tick) as i32;
     let solver = Solver::new(localplayer, eye, info, max_ticks as f32 * tick);
 
+    // The server fires on this command at our tick base, this far past the newest tick we've
+    // been sent. Targets' simulation times can't be used, each runs ahead by its own amount.
+    let latency_ticks = (localplayer.tick_base() - Interfaces::global_vars().tickcount).max(0);
+    let wait_for_arm = info.weapon.arms() && info.weapon.settings(&aim.weapons).wait_for_arm;
+    // Its arming is counted from when we first see it, the latency after it's fired
+    let arm_ticks = if wait_for_arm {
+        (info.arm_time / tick).ceil() as i32 + latency_ticks
+    } else {
+        0
+    };
+
     let index = selected.index;
     let wait_for = wait
         .then(landings)
@@ -460,10 +472,10 @@ fn find_shot(
     let search = Search {
         strafe: Strafe::from(aim),
         tick,
-        // The server fires on this command at our tick base, this far past the newest tick we've
-        // been sent. Targets' simulation times can't be used, each runs ahead by its own amount.
-        latency_ticks: (localplayer.tick_base() - Interfaces::global_vars().tickcount).max(0),
-        max_ticks,
+        latency_ticks,
+        arm_ticks,
+        // However short the simulation is set to, nothing could be shot at before it arms
+        max_ticks: max_ticks.max(arm_ticks),
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
         min_chance: min_chance * aimbot::hit_chance_scale(aim, selected.distance),
@@ -507,6 +519,8 @@ struct Search<'a> {
     tick: f32,
     /// Ticks targets move before the server fires the projectile
     latency_ticks: i32,
+    /// Ticks after it leaves that the projectile can first go off, 0 to not wait for it
+    arm_ticks: i32,
     max_ticks: i32,
     use_splash: bool,
     /// How much sooner than the target a shot at a spot near them can land
@@ -554,6 +568,9 @@ impl Search<'_> {
                 let origin = sim.predicted_origin();
                 let on_ground = sim.on_ground();
                 mains.push(origin);
+                if ticks < self.arm_ticks {
+                    continue;
+                }
                 let target_box = Hull {
                     origin,
                     mins: target.mins(),
@@ -667,7 +684,7 @@ impl Search<'_> {
         Some(Found {
             index: target.index(),
             angles: hit.shot.solution.angles,
-            time: hit.shot.solution.time,
+            time: ticks as f32 * tick,
             knockback: chance,
             paths: PredictionPaths {
                 player: positions[..=at].to_vec(),
@@ -791,7 +808,8 @@ impl Search<'_> {
     }
 
     /// An unobstructed shot landing on `point` within `ticks`, counting why not in `diag`. With
-    /// `predicted` it has to hit that box, otherwise only reach the surface at `point`.
+    /// `predicted` it has to hit that box, otherwise only reach the surface at `point`. Waiting for
+    /// it to arm, it can also get there sooner and stick to the ground until they do.
     fn attempt(
         &self,
         target: &Entity,
@@ -821,13 +839,28 @@ impl Search<'_> {
         let reject = match solved {
             Solve::Good(solution) => {
                 let tick = Interfaces::global_vars().interval_per_tick;
+                let arms = self.arm_ticks > 0;
+                // There long before the target, so it has to stick to something
+                let early = arms && ticks - ((solution.time / tick) as i32 + 1) >= EARLY_TICKS;
                 let shot = launch.ok_or(Reject::Bad).and_then(|launch| {
                     let path = match predicted {
                         Some(predicted) => {
+                            if early && !solver.floor_under(point, target, tolerance) {
+                                return Err(Reject::Miss);
+                            }
                             let mut path = solver.path_from(launch, ticks as f32 * tick);
-                            solver
-                                .hits(&mut path, target, predicted, point, tolerance, ticks)
-                                .map(|()| path)
+                            let hit = if early {
+                                Err(Reject::Miss)
+                            } else {
+                                solver.hits(&mut path, target, predicted, point, tolerance, ticks)
+                            };
+                            match hit {
+                                Err(Reject::Miss) if arms => {
+                                    solver.sticks(&mut path, target, point, tolerance)
+                                }
+                                hit => hit,
+                            }
+                            .map(|()| path)
                         }
                         None => {
                             let path = solver.path_from(launch, solution.time);

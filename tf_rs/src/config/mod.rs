@@ -731,6 +731,9 @@ struct_with_serialize! {
         /// Charge while the aim key is held, otherwise only start one once there's a shot and let
         /// go right away. Only for weapons that charge.
         pub charge: bool,
+        /// Aim at where the target will be once the projectile can go off rather than when it gets
+        /// there. Only for weapons whose projectiles have to arm.
+        pub wait_for_arm: bool,
     }
 }
 
@@ -794,6 +797,7 @@ impl Default for ProjectileWeaponConfig {
             hit_chance: 0,
             wait_for_shot: false,
             charge: true,
+            wait_for_arm: true,
         }
     }
 }

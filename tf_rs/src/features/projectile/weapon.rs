@@ -273,6 +273,11 @@ impl ProjectileWeapon {
         )
     }
 
+    /// Can only be set off some time after it's fired
+    pub fn arms(self) -> bool {
+        matches!(self, Self::StickybombLauncher)
+    }
+
     /// Charges while attack is held and fires as it's let go
     pub fn charges(self) -> bool {
         matches!(self, Self::StickybombLauncher | Self::Huntsman)
