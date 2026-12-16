@@ -269,13 +269,6 @@ fn aimbot() -> Tab {
                         swatch("Target path", get!(aimbot.target_path_color)),
                         slider("Fade time", get!(aimbot.shot_fade), 0, 5000, 100, " ms"),
                         toggle_color(
-                            "View path",
-                            get!(aimbot.draw_view_path),
-                            get!(aimbot.view_path_color),
-                        ),
-                        select("Marker", get!(aimbot.view_path_marker), &["Cube", "Flat"])
-                            .dep(test!(aimbot.draw_view_path)),
-                        toggle_color(
                             "Aim point",
                             get!(aimbot.draw_aim_point),
                             get!(aimbot.aim_point_color),
@@ -291,6 +284,14 @@ fn aimbot() -> Tab {
                 .master(get!(aimbot.draw_prediction))
                 .gate(aim)
                 .gate(projectile),
+                Card::new(
+                    "View path",
+                    vec![
+                        swatch("Color", get!(aimbot.view_path_color)),
+                        select("Marker", get!(aimbot.view_path_marker), &["Cube", "Flat"]),
+                    ],
+                )
+                .master(get!(aimbot.draw_view_path)),
             ],
         )],
     );

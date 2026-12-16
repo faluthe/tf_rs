@@ -49,7 +49,8 @@ pub extern "C" fn hk_paint_traverse(
 
         if !localplayer.is_dead() {
             esp::draw_fov(&surface, &config);
-            esp::draw_prediction(localplayer, &surface, &config);
+            esp::draw_prediction(&surface, &config);
+            esp::draw_view_path(localplayer, &surface, &config);
             blast_jump::draw(localplayer, &surface, &config);
             spectator_list::draw_disabled(&surface, &config);
         }

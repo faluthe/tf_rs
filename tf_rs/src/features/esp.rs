@@ -442,27 +442,43 @@ fn draw_health_number(health: i32, surface: &Surface, place: impl Fn(i32, i32) -
     surface.draw_set_text_font(esp_font(surface));
 }
 
-/// The paths the projectile aimbot predicted for its last shot, and optionally where a shot along
-/// the view would go and where the shot the aimbot would take lands
-pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config) {
+/// Lines through `points`
+fn draw_path(surface: &Surface, points: &[Vec3], color: &Color) {
+    surface.draw_set_color_c(color);
+    let screen: Vec<_> = points.iter().map(helpers::view::world_to_screen).collect();
+    for w in screen.windows(2) {
+        if let (Some(a), Some(b)) = (w[0], w[1]) {
+            surface.draw_line(a.x as i32, a.y as i32, b.x as i32, b.y as i32);
+        }
+    }
+}
+
+/// Where a shot along the view would go, whether or not the aimbot is on
+pub fn draw_view_path(localplayer: &Player, surface: &Surface, config: &Config) {
+    let aim = &config.aimbot;
+    if !aim.draw_view_path {
+        return;
+    }
+    let Some((path, hit)) = projectile::view_path(localplayer) else {
+        return;
+    };
+    let color = &aim.view_path_color;
+    draw_path(surface, &path, color);
+    if let Some(end) = path.last() {
+        match aim.view_path_marker {
+            VIEW_PATH_FLAT => draw_flat_square(surface, end, hit, color),
+            _ => draw_cube(surface, end, LANDING_SIZE, color),
+        }
+    }
+}
+
+/// The paths the projectile aimbot predicted for its last shot, and optionally where the shot the
+/// aimbot would take lands
+pub fn draw_prediction(surface: &Surface, config: &Config) {
     let aim = &config.aimbot;
     if !aim.master || !aim.draw_prediction {
         return;
     }
-    let draw = |points: &[Vec3], color: &Color| {
-        surface.draw_set_color_c(color);
-        let screen: Vec<_> = points.iter().map(helpers::view::world_to_screen).collect();
-        for w in screen.windows(2) {
-            if let (Some(a), Some(b)) = (w[0], w[1]) {
-                surface.draw_line(a.x as i32, a.y as i32, b.x as i32, b.y as i32);
-            }
-        }
-    };
-    let land = |points: &[Vec3], color: &Color| {
-        if let Some(end) = points.last() {
-            draw_cube(surface, end, LANDING_SIZE, color);
-        }
-    };
 
     // A copy, nothing is drawn while holding the lock, and only while it's still shown
     let now = Interfaces::global_vars().realtime;
@@ -485,13 +501,14 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
             ..*c
         };
         let (target_color, shot_color) = (fade(&aim.target_path_color), fade(&aim.shot_path_color));
-        draw(&paths.player, &target_color);
-        draw(&paths.projectile, &shot_color);
+        draw_path(surface, &paths.player, &target_color);
+        draw_path(surface, &paths.projectile, &shot_color);
         match (aim.shot_marker, paths.projectile.last()) {
             (SHOT_PLAYER_BOX, Some(end)) => {
                 draw_box_outline(surface, end, &PLAYER_HALF, &shot_color)
             }
-            _ => land(&paths.projectile, &shot_color),
+            (_, Some(end)) => draw_cube(surface, end, LANDING_SIZE, &shot_color),
+            _ => {}
         }
         if let Some((center, radius)) = paths.blast {
             let circle: Vec<Vec3> = (0..=BLAST_SEGMENTS)
@@ -500,7 +517,7 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
                     center + Vec3::new(a.cos() * radius, a.sin() * radius, 0.0)
                 })
                 .collect();
-            draw(&circle, &shot_color);
+            draw_path(surface, &circle, &shot_color);
         }
     }
     if aim.draw_aim_point
@@ -509,17 +526,6 @@ pub fn draw_prediction(localplayer: &Player, surface: &Surface, config: &Config)
         match aim.aim_point_marker {
             AIM_POINT_CROSSHAIR => draw_crosshair(surface, &end, &aim.aim_point_color),
             _ => draw_cube(surface, &end, LANDING_SIZE, &aim.aim_point_color),
-        }
-    }
-    if aim.draw_view_path
-        && let Some((path, hit)) = projectile::view_path(localplayer)
-    {
-        draw(&path, &aim.view_path_color);
-        match (aim.view_path_marker, path.last()) {
-            (VIEW_PATH_FLAT, Some(end)) => {
-                draw_flat_square(surface, end, hit, &aim.view_path_color)
-            }
-            _ => land(&path, &aim.view_path_color),
         }
     }
 }
