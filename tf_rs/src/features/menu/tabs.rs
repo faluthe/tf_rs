@@ -36,13 +36,13 @@ macro_rules! entity {
             title: Label::Static($title),
             items: vec![
                 MultiItem {
-                    label: "Box",
+                    label: Label::Static("Box"),
                     on: get!($($esp)+.boxes),
                     color: Some(get!($($box_c)+)),
                     team: Some(test!($($box_team)+)),
                 },
                 MultiItem {
-                    label: "Name",
+                    label: Label::Static("Name"),
                     on: get!($($esp)+.names),
                     color: Some(get!($($name_c)+)),
                     team: Some(test!($($name_team)+)),
@@ -50,6 +50,7 @@ macro_rules! entity {
                 item("Health bar", get!($($esp)+.health)),
                 item("Health #", get!($($esp)+.health_number)),
             ],
+            changed: None,
         }
     };
 }
@@ -111,7 +112,6 @@ fn aimbot() -> Tab {
                     vec![
                         toggle("Silent aim", get!(aimbot.silent_aim)),
                         toggle("Building aim", get!(aimbot.building_aim)),
-                        toggle("Ignore invisible", get!(aimbot.ignore_invis)),
                         bind("Aim key", Bind::Aim),
                         toggle("Aim when firing", get!(aimbot.aim_when_firing))
                             .dep(test!(aimbot.key.use_key)),
@@ -124,26 +124,30 @@ fn aimbot() -> Tab {
                 )
                 .master(get!(aimbot.master)),
                 Card::new(
-                    "Player categories",
+                    "Targets",
                     vec![
-                        select("Ignore", get!(aimbot.ignore_category), &[])
-                            .options_dyn(category_options)
-                            .on_change(|c| {
-                                let a = &mut c.aimbot;
-                                if a.ignore_category > 0 && a.ignore_category == a.priority_category
-                                {
-                                    a.priority_category = 0;
-                                }
-                            }),
+                        multi(
+                            "Ignore",
+                            vec![
+                                item("Invisible", get!(aimbot.ignore.invisible)),
+                                item("Ubercharged", get!(aimbot.ignore.ubercharged)),
+                                item("", get!(aimbot.ignore.category1)).label_dyn(|_| category(0)),
+                                item("", get!(aimbot.ignore.category2)).label_dyn(|_| category(1)),
+                                item("", get!(aimbot.ignore.category3)).label_dyn(|_| category(2)),
+                                item("", get!(aimbot.ignore.category4)).label_dyn(|_| category(3)),
+                            ],
+                        )
+                        .on_change(|c| {
+                            let a = &mut c.aimbot;
+                            if a.ignore.category(a.priority_category) {
+                                a.priority_category = 0;
+                            }
+                        }),
                         select("Prioritize", get!(aimbot.priority_category), &[])
                             .options_dyn(category_options)
                             .on_change(|c| {
                                 let a = &mut c.aimbot;
-                                if a.priority_category > 0
-                                    && a.ignore_category == a.priority_category
-                                {
-                                    a.ignore_category = 0;
-                                }
+                                a.ignore.clear_category(a.priority_category);
                             }),
                     ],
                 )

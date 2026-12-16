@@ -650,10 +650,9 @@ struct_with_serialize! {
         /// Percent of the weapon's hit chance a projectile shot needs at `close_range` and closer
         pub close_hit_chance: i32,
         pub draw_fov: bool,
-        pub ignore_category: usize,
+        pub ignore: IgnoreConfig,
         pub priority_category: usize,
         pub disable_when_spectated: usize,
-        pub ignore_invis: bool,
         pub melee: bool,
         pub auto_swing: bool,
         pub swing_prediction: bool,
@@ -693,6 +692,19 @@ struct_with_serialize! {
         pub aim_point_marker: usize,
         /// A notification and log line for each projectile shot, hit or miss
         pub shot_notifications: bool,
+    }
+}
+
+struct_with_serialize! {
+    /// Players the aimbot leaves alone
+    #[derive(Default, Clone)]
+    pub struct IgnoreConfig {
+        pub invisible: bool,
+        pub ubercharged: bool,
+        pub category1: bool,
+        pub category2: bool,
+        pub category3: bool,
+        pub category4: bool,
     }
 }
 
@@ -738,6 +750,34 @@ struct_with_serialize! {
     }
 }
 
+impl IgnoreConfig {
+    /// Whether players of the category with index `category` are ignored, 0 being no category
+    pub fn category(&self, category: usize) -> bool {
+        match category {
+            1 => self.category1,
+            2 => self.category2,
+            3 => self.category3,
+            4 => self.category4,
+            _ => false,
+        }
+    }
+
+    pub fn any_category(&self) -> bool {
+        (1..=4).any(|i| self.category(i))
+    }
+
+    /// Stop ignoring the category with index `category`
+    pub fn clear_category(&mut self, category: usize) {
+        match category {
+            1 => self.category1 = false,
+            2 => self.category2 = false,
+            3 => self.category3 = false,
+            4 => self.category4 = false,
+            _ => {}
+        }
+    }
+}
+
 impl Default for ProjectileWeaponConfig {
     fn default() -> Self {
         ProjectileWeaponConfig {
@@ -763,10 +803,9 @@ impl Default for AimbotConfig {
             far_fov: 5,
             close_hit_chance: 25,
             draw_fov: false,
-            ignore_category: 0,
+            ignore: Default::default(),
             priority_category: 0,
             disable_when_spectated: 0,
-            ignore_invis: false,
             melee: false,
             auto_swing: false,
             swing_prediction: false,

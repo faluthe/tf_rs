@@ -92,6 +92,7 @@ pub enum PopupKind {
     Multi {
         title: String,
         items: Vec<MultiItem>,
+        changed: Option<fn(&mut Config)>,
     },
     Layers {
         group: Get<ChamsGroupConfig>,
@@ -182,11 +183,15 @@ pub fn draw(nk: &Nuklear, config: &mut Config, container: Rect, ui: &mut Ui) {
                 }
                 nk.popup_end();
             }
-            PopupKind::Multi { title, items } => {
+            PopupKind::Multi {
+                title,
+                items,
+                changed,
+            } => {
                 let w = anchor.w.max(MULTI_MIN_W);
                 let h = 2.0 * POPUP_PAD + TITLE_H + 6.0 + items.len() as f32 * (ROW_H + 1.0) - 1.0;
                 if let Some(c) = nk.popup_begin(&name, anchor, w, h, PopupAlign::Left, container) {
-                    multi_popup(nk, c, title, items, level, config, ui);
+                    multi_popup(nk, c, title, items, *changed, level, config, ui);
                 }
                 nk.popup_end();
             }
@@ -227,11 +232,13 @@ fn color_popup(nk: &Nuklear, c: Rect, target: &ColorTarget, title: &str, config:
     nk.color_editor(editor, color);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn multi_popup(
     nk: &Nuklear,
     c: Rect,
     title: &str,
     items: &[MultiItem],
+    changed: Option<fn(&mut Config)>,
     level: usize,
     config: &mut Config,
     ui: &mut Ui,
@@ -252,6 +259,7 @@ fn multi_popup(
             ROW_H,
         );
         let mut s = Strip::new(r);
+        let label = item.label.text(config);
         let on = *(item.on)(config);
         let team = item.team.is_some_and(|t| t(config));
         if on && let Some(color) = item.color {
@@ -265,11 +273,15 @@ fn multi_popup(
                 );
             } else {
                 let target = ColorTarget::Field(color);
-                let title = format!("{title} {}", item.label.to_lowercase());
+                let title = format!("{title} {}", label.to_lowercase());
                 color_swatch(nk, s.right(SWATCH_W), target, &title, level + 1, config, ui);
             }
         }
-        nk.check(s.rest(), item.label, (item.on)(config));
+        if nk.check(s.rest(), &label, (item.on)(config))
+            && let Some(f) = changed
+        {
+            f(config);
+        }
     }
 }
 

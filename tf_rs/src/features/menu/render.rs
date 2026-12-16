@@ -293,7 +293,7 @@ pub fn multi_header(nk: &Nuklear, r: Rect, m: &Multi, config: &mut Config, ui: &
         if !*(item.on)(config) {
             continue;
         }
-        names.push(item.label);
+        names.push(item.label.text(config));
         let team = item.team.is_some_and(|t| t(config));
         if let Some(c) = item.color
             && !team
@@ -301,12 +301,14 @@ pub fn multi_header(nk: &Nuklear, r: Rect, m: &Multi, config: &mut Config, ui: &
             colors.push(*c(config));
         }
     }
+    let names: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
     let id = super::popups::multi_id(m, config);
     let open = ui.popups.is_open(id);
     if let Some(b) = nk.multi_header(r, &names, &colors, open) {
         let kind = PopupKind::Multi {
             title: m.title.text(config).into_owned(),
             items: m.items.clone(),
+            changed: m.changed,
         };
         ui.popups.toggle(0, id, b, kind);
     } else if open {

@@ -4,6 +4,7 @@ use std::{
 };
 
 use crate::{
+    config::IgnoreConfig,
     interfaces::{Interfaces, mask},
     types::{BBox, ClassId, Entity, Flow, Player, Vec2, Vec3},
 };
@@ -13,10 +14,10 @@ pub mod module;
 pub mod view;
 
 /// Index and player of each enemy of `localplayer` that's alive and not dormant, leaving out
-/// invisible ones with `ignore_invis`
+/// invisible and ubercharged ones as `ignore` says. Its categories are up to the caller.
 // Clippy would fold the whole filter under one negation, which reads worse
 #[allow(clippy::nonminimal_bool)]
-pub fn enemies(localplayer: &Player, ignore_invis: bool) -> impl Iterator<Item = (i32, Player)> {
+pub fn enemies(localplayer: &Player, ignore: &IgnoreConfig) -> impl Iterator<Item = (i32, Player)> {
     let team = localplayer.team();
     let local = localplayer.index();
     let list = Interfaces::entity_list();
@@ -27,7 +28,8 @@ pub fn enemies(localplayer: &Player, ignore_invis: bool) -> impl Iterator<Item =
             !p.is_dormant()
                 && !p.is_dead()
                 && p.team() != team
-                && !(ignore_invis && p.is_invisible())
+                && !(ignore.invisible && p.is_invisible())
+                && !(ignore.ubercharged && p.is_ubercharged())
         })
 }
 

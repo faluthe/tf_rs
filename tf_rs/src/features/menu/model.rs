@@ -48,7 +48,7 @@ impl Label {
 
 #[derive(Clone)]
 pub struct MultiItem {
-    pub label: &'static str,
+    pub label: Label,
     pub on: Get<bool>,
     pub color: Option<Get<Color>>,
     /// While this is on, team colors are used instead of `color`
@@ -60,6 +60,8 @@ pub struct Multi {
     /// Title of its popup
     pub title: Label,
     pub items: Vec<MultiItem>,
+    /// Runs after one of them was switched
+    pub changed: Option<fn(&mut Config)>,
 }
 
 pub enum Options {
@@ -278,7 +280,7 @@ pub fn custom(
 
 pub fn item(label: &'static str, on: Get<bool>) -> MultiItem {
     MultiItem {
-        label,
+        label: Label::Static(label),
         on,
         color: None,
         team: None,
@@ -287,7 +289,7 @@ pub fn item(label: &'static str, on: Get<bool>) -> MultiItem {
 
 pub fn item_color(label: &'static str, on: Get<bool>, color: Get<Color>) -> MultiItem {
     MultiItem {
-        label,
+        label: Label::Static(label),
         on,
         color: Some(color),
         team: None,
@@ -300,9 +302,19 @@ pub fn multi(label: &'static str, items: Vec<MultiItem>) -> Row {
         kind: Kind::Multi(Multi {
             title: Label::Static(label),
             items,
+            changed: None,
         }),
         dep: None,
         show: None,
+    }
+}
+
+impl MultiItem {
+    pub fn label_dyn(self, label: fn(&Config) -> String) -> MultiItem {
+        MultiItem {
+            label: Label::Dyn(label),
+            ..self
+        }
     }
 }
 
@@ -346,10 +358,11 @@ impl Row {
         self
     }
 
-    /// Select that runs `f` after its choice changed
+    /// Select or multi-check dropdown that runs `f` after its choice changed
     pub fn on_change(mut self, f: fn(&mut Config)) -> Row {
-        if let Kind::Select { changed, .. } = &mut self.kind {
-            *changed = Some(f);
+        match &mut self.kind {
+            Kind::Select { changed, .. } | Kind::Multi(Multi { changed, .. }) => *changed = Some(f),
+            _ => {}
         }
         self
     }

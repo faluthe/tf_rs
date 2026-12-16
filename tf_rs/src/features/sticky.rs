@@ -130,7 +130,7 @@ pub fn run(localplayer: &Player, cmd: &mut UserCmd, config: &Config) {
     let latency_ticks = (helpers::round_trip() / tick).round() as i32;
     let strafe = Strafe::from(aim);
 
-    for (_, player) in helpers::enemies(localplayer, aim.ignore_invis) {
+    for (_, player) in helpers::enemies(localplayer, &aim.ignore) {
         let current = player.origin();
         // Nowhere near any of them, even after moving for a while
         if stickies
