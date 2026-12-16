@@ -78,7 +78,13 @@ macro_rules! binds {
 }
 
 binds! {
-    Aim: "Aimbot", Hold, aimbot.key, |c: &Config| c.aimbot.master;
+    Aim: "Aimbot", Hold, aimbot.key, |c: &Config| {
+        c.aimbot.master && !Bind::AimDisable.on(c)
+    };
+    AimDisable: "Aimbot disabled", Toggle, aimbot.disable_key, |c: &Config| c.aimbot.master;
+    AimSpectated: "Aim while spectated", Toggle, aimbot.spectated_key, |c: &Config| {
+        c.aimbot.master && c.aimbot.disable_when_spectated != 0 && !Bind::AimDisable.on(c)
+    };
     Thirdperson: "Thirdperson", Toggle, thirdperson, |_: &Config| true;
     Autostrafe: "Autostrafe", Toggle, autostrafe_key, |c: &Config| c.autostrafe != AUTOSTRAFE_OFF;
     Charge: "Charge", Toggle, aimbot.charge_key, |c: &Config| {

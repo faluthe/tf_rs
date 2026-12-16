@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use crate::{
     config::{BuildingColorConfig, Config, EntityESPConfig, EspColorConfig},
-    features::projectile,
+    features::{aimbot, projectile},
     globals::Globals,
     helpers,
     interfaces::{Interfaces, Surface},
@@ -713,7 +713,7 @@ fn fill_convex(surface: &Surface, points: &[crate::types::Vec2]) {
 
 // TODO: Fix for scoped weapons
 pub fn draw_fov(surface: &Surface, config: &Config) {
-    if !config.aimbot.master || !config.aimbot.draw_fov {
+    if !aimbot::enabled(config) || !config.aimbot.draw_fov {
         return;
     }
 

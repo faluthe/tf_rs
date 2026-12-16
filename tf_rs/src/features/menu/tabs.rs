@@ -115,11 +115,14 @@ fn aimbot() -> Tab {
                         bind("Aim key", Bind::Aim),
                         toggle("Aim when firing", get!(aimbot.aim_when_firing))
                             .dep(test!(aimbot.key.use_key)),
+                        bind("Disable key", Bind::AimDisable),
                         select(
                             "Disable when spectated",
                             get!(aimbot.disable_when_spectated),
                             &["Off", "On", "Firstperson only"],
                         ),
+                        bind("Aim while spectated", Bind::AimSpectated)
+                            .dep(|c| c.aimbot.disable_when_spectated != 0),
                     ],
                 )
                 .master(get!(aimbot.master)),

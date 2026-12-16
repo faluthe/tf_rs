@@ -2,8 +2,10 @@ use nuklear::{Color, Nuklear};
 
 use crate::{
     config::Config,
-    features::overlay::{self, Grab, Row},
-    globals::Globals,
+    features::{
+        aimbot,
+        overlay::{self, Grab, Row},
+    },
     interfaces::{Interfaces, Surface},
     types::{Player, rgba},
 };
@@ -88,7 +90,7 @@ pub fn draw(localplayer: &Player, config: &Config, nk: &Nuklear) -> (bool, Optio
 /// Red text under the crosshair, below the blast jump indicator, while the aimbot is holding off
 /// for a spectator
 pub fn draw_disabled(surface: &Surface, config: &Config) {
-    if !config.aimbot.master || !Globals::read().is_spectated {
+    if !aimbot::enabled(config) || !aimbot::held_off(config) {
         return;
     }
     let text = "Aimbot disabled: spectated";

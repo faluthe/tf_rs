@@ -29,10 +29,20 @@ fn world_visible(from: &Vec3, to: &Vec3) -> bool {
         >= 1.0
 }
 
+/// The aimbot is on and not disabled by its key
+pub fn enabled(config: &Config) -> bool {
+    config.aimbot.master && !Bind::AimDisable.on(config)
+}
+
+/// Whether the aimbot holds off for a spectator, unless the key to aim anyway is on
+pub fn held_off(config: &Config) -> bool {
+    Globals::read().is_spectated && !Bind::AimSpectated.on(config)
+}
+
 /// Aim with the active weapon, returns which backtrack tick the command should use
 pub fn run(localplayer: &Player, cmd: *mut UserCmd, config: &Config) -> Choice {
     let cmd = unsafe { &mut *cmd };
-    if !config.aimbot.master || Globals::read().is_spectated {
+    if !enabled(config) || held_off(config) {
         publish(None);
         return Choice::Auto;
     }

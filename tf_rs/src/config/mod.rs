@@ -653,6 +653,10 @@ struct_with_serialize! {
         pub ignore: IgnoreConfig,
         pub priority_category: usize,
         pub disable_when_spectated: usize,
+        /// Keeps the aimbot on while spectated
+        pub spectated_key: KeyConfig,
+        /// Turns the aimbot off, all but auto detonate
+        pub disable_key: KeyConfig,
         pub melee: bool,
         pub auto_swing: bool,
         pub swing_prediction: bool,
@@ -806,6 +810,8 @@ impl Default for AimbotConfig {
             ignore: Default::default(),
             priority_category: 0,
             disable_when_spectated: 0,
+            spectated_key: KeyConfig::default(),
+            disable_key: KeyConfig::default(),
             melee: false,
             auto_swing: false,
             swing_prediction: false,
