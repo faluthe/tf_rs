@@ -659,6 +659,10 @@ struct_with_serialize! {
         /// Turns the aimbot off, all but auto detonate
         pub disable_key: KeyConfig,
         pub melee: bool,
+        /// Keep the medigun on the teammates in range that need it most
+        pub medigun: bool,
+        /// Player categories the medigun heals before anyone else
+        pub medigun_prioritize: CategorySet,
         pub auto_swing: bool,
         pub swing_prediction: bool,
         pub auto_backstab: bool,
@@ -827,6 +831,8 @@ impl Default for AimbotConfig {
             spectated_key: KeyConfig::default(),
             disable_key: KeyConfig::default(),
             melee: false,
+            medigun: false,
+            medigun_prioritize: Default::default(),
             auto_swing: false,
             swing_prediction: false,
             auto_backstab: false,

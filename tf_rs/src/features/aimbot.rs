@@ -5,7 +5,7 @@ use crate::{
     features::{
         backtrack::{self, Choice},
         binds::Bind,
-        melee, projectile,
+        medigun, melee, projectile,
     },
     globals::{Globals, Target},
     helpers,
@@ -54,6 +54,15 @@ pub fn run(localplayer: &Player, cmd: *mut UserCmd, config: &Config) -> Choice {
 
     if weapon.is_melee() && config.aimbot.melee {
         return melee::run(localplayer, &weapon, cmd, config);
+    }
+
+    if weapon.is_medigun() {
+        if config.aimbot.medigun {
+            medigun::run(localplayer, &weapon, cmd, config);
+        } else {
+            publish(None);
+        }
+        return Choice::Auto;
     }
 
     if projectile::is_projectile_weapon(&weapon) {
@@ -165,7 +174,7 @@ pub fn middle(entity: &Entity) -> Vec3 {
 }
 
 /// Category of player `index` in the player list
-fn player_category(index: i32) -> usize {
+pub fn player_category(index: i32) -> usize {
     let info = Interfaces::engine_client().get_player_info(index);
     let guid = str::from_utf8(&info.guid)
         .unwrap_or("")

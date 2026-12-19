@@ -2,7 +2,13 @@ use std::ffi::{CStr, c_char, c_void};
 
 use once_cell::sync::OnceCell;
 
-use crate::{helpers::module, offset_get, traits::FromRaw, vfunc};
+use crate::{
+    helpers::module,
+    offset_get,
+    traits::FromRaw,
+    types::{Entity, datamap},
+    vfunc,
+};
 
 type AttribHookFloat = extern "C" fn(f32, *const c_char, *mut c_void, *mut c_void, bool) -> f32;
 
@@ -86,6 +92,25 @@ impl Weapon {
     pub fn spread(&self) -> f32 {
         let f = vfunc!(self.vtable, 540, extern "C" fn(*mut c_void) -> f32);
         f(self.this)
+    }
+
+    /// Entity index of who a medigun's beam is on, none while it isn't on anyone
+    pub fn healing_target(&self) -> Option<i32> {
+        static OFFSET: OnceCell<Option<usize>> = OnceCell::new();
+        let entity = Entity::from_raw(self.this);
+        let offset = OFFSET.get_or_init(|| {
+            let field = datamap::find_field(entity.pred_desc_map(), c"m_hHealingTarget");
+            if field.is_none() {
+                log::warn!("m_hHealingTarget not found, the medigun aimbot is off");
+            }
+            field.map(|(offset, _)| offset)
+        });
+        let handle = unsafe { *entity.field::<u32>((*offset)?) };
+        (handle != u32::MAX && handle != 0).then_some((handle & 0xFFF) as i32)
+    }
+
+    pub fn is_medigun(&self) -> bool {
+        matches!(self.weapon_class(), WeaponClass::Medigun)
     }
 
     pub fn is_melee(&self) -> bool {

@@ -194,6 +194,24 @@ fn aimbot() -> Tab {
                 )
                 .master(get!(aimbot.melee))
                 .gate(aim),
+                Card::new(
+                    "Medigun",
+                    vec![multi(
+                        "Prioritize",
+                        vec![
+                            item("", get!(aimbot.medigun_prioritize.category1))
+                                .label_dyn(|_| category(0)),
+                            item("", get!(aimbot.medigun_prioritize.category2))
+                                .label_dyn(|_| category(1)),
+                            item("", get!(aimbot.medigun_prioritize.category3))
+                                .label_dyn(|_| category(2)),
+                            item("", get!(aimbot.medigun_prioritize.category4))
+                                .label_dyn(|_| category(3)),
+                        ],
+                    )],
+                )
+                .master(get!(aimbot.medigun))
+                .gate(aim),
             ],
         )],
     );
