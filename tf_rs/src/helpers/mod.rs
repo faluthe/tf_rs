@@ -15,9 +15,18 @@ pub mod view;
 
 /// Index and player of each enemy of `localplayer` that's alive and not dormant, leaving out
 /// invisible and ubercharged ones as `ignore` says. Its categories are up to the caller.
+pub fn enemies(localplayer: &Player, ignore: &IgnoreConfig) -> impl Iterator<Item = (i32, Player)> {
+    players(localplayer, ignore, false)
+}
+
+/// Like `enemies`, with `teammates` taking in `localplayer`'s teammates too
 // Clippy would fold the whole filter under one negation, which reads worse
 #[allow(clippy::nonminimal_bool)]
-pub fn enemies(localplayer: &Player, ignore: &IgnoreConfig) -> impl Iterator<Item = (i32, Player)> {
+pub fn players(
+    localplayer: &Player,
+    ignore: &IgnoreConfig,
+    teammates: bool,
+) -> impl Iterator<Item = (i32, Player)> {
     let team = localplayer.team();
     let local = localplayer.index();
     let list = Interfaces::entity_list();
@@ -27,7 +36,7 @@ pub fn enemies(localplayer: &Player, ignore: &IgnoreConfig) -> impl Iterator<Ite
         .filter(move |(_, p)| {
             !p.is_dormant()
                 && !p.is_dead()
-                && p.team() != team
+                && (teammates || p.team() != team)
                 && !(ignore.invisible && p.is_invisible())
                 && !(ignore.ubercharged && p.is_ubercharged())
         })

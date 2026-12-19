@@ -248,6 +248,20 @@ fn aimbot() -> Tab {
                             &mut rows::weapon_settings(c).wait_for_arm
                         })
                         .show(|_| rows::weapon().arms()),
+                        multi(
+                            "Prioritize",
+                            vec![
+                                item("", |c| &mut rows::weapon_settings(c).prioritize.category1)
+                                    .label_dyn(|_| category(0)),
+                                item("", |c| &mut rows::weapon_settings(c).prioritize.category2)
+                                    .label_dyn(|_| category(1)),
+                                item("", |c| &mut rows::weapon_settings(c).prioritize.category3)
+                                    .label_dyn(|_| category(2)),
+                                item("", |c| &mut rows::weapon_settings(c).prioritize.category4)
+                                    .label_dyn(|_| category(3)),
+                            ],
+                        )
+                        .show(|_| rows::weapon().heals()),
                         toggle("Charge with aim key", |c| {
                             &mut rows::weapon_settings(c).charge
                         })

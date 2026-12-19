@@ -734,6 +734,9 @@ struct_with_serialize! {
         /// Aim at where the target will be once the projectile can go off rather than when it gets
         /// there. Only for weapons whose projectiles have to arm.
         pub wait_for_arm: bool,
+        /// Player categories aimed at first in place of the aimbot's own. Only for weapons that
+        /// aim at teammates too.
+        pub prioritize: CategorySet,
     }
 }
 
@@ -798,6 +801,7 @@ impl Default for ProjectileWeaponConfig {
             wait_for_shot: false,
             charge: true,
             wait_for_arm: true,
+            prioritize: Default::default(),
         }
     }
 }

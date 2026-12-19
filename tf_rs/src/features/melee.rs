@@ -260,6 +260,8 @@ pub fn run(localplayer: &Player, weapon: &Weapon, cmd: &mut UserCmd, config: &Co
         localplayer,
         &crosshair,
         false,
+        false,
+        &aim.prioritize,
         |_, player| {
             let point = player.hull().aim_point(&eye);
             (player.origin().distance_to(&eye) <= 600.0).then_some((point, point))

@@ -1,7 +1,7 @@
 use core::f32;
 
 use crate::{
-    config::{AimbotConfig, Config},
+    config::{AimbotConfig, CategorySet, Config},
     features::{
         backtrack::{self, Choice},
         binds::Bind,
@@ -174,23 +174,25 @@ fn player_category(index: i32) -> usize {
 }
 
 /// The enemies inside the field of view, ranked nearest the crosshair for their range with the
-/// prioritized categories first and the ignored ones left out. `player` gives the point a player is
-/// ranked by along with what to keep about them, none to pass them over. With `buildings` enemy
-/// buildings are ranked by their middle.
+/// `prioritize` categories first and the ignored ones left out. `player` gives the point a player
+/// is ranked by along with what to keep about them, none to pass them over. With `teammates` they
+/// are ranked along with enemies, and with `buildings` enemy buildings are ranked by their middle.
 pub fn rank<T>(
     localplayer: &Player,
     crosshair: &Crosshair,
     buildings: bool,
+    teammates: bool,
+    prioritize: &CategorySet,
     mut player: impl FnMut(i32, &Player) -> Option<(Vec3, T)>,
     mut building: impl FnMut(i32, &Entity) -> T,
 ) -> Vec<Selected<T>> {
     let aim = crosshair.aim;
     let mut ranked: Vec<(bool, f32, Selected<T>)> = Vec::new();
 
-    let categories = aim.ignore.categories.any() || aim.prioritize.any();
-    for (i, p) in helpers::enemies(localplayer, &aim.ignore) {
+    let categories = aim.ignore.categories.any() || prioritize.any();
+    for (i, p) in helpers::players(localplayer, &aim.ignore, teammates) {
         let category = if categories { player_category(i) } else { 0 };
-        let priority = aim.prioritize.contains(category);
+        let priority = prioritize.contains(category);
         if !priority && aim.ignore.categories.contains(category) {
             continue;
         }
@@ -321,6 +323,8 @@ fn rank_hitscan(
         localplayer,
         crosshair,
         true,
+        false,
+        &config.aimbot.prioritize,
         |i, player| {
             let headshot = player.health() > 50 && weapon.can_headshot();
             // With backtrack the server rewinds to whichever record we pick, so aim at those

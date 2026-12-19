@@ -224,12 +224,25 @@ fn aim_and_fire(
 
     // The best target that can be seen or that a shot was found at, marked whether or not we're
     // shooting this tick. Only it is shot at.
+    // Healing weapons go for hurt teammates too, with their own priorities
     let crosshair = aimbot::Crosshair::new(aim, localplayer.eye_pos(), cmd.view_angles);
+    let heals = info.weapon.heals();
+    let prioritize = if heals {
+        &settings.prioritize
+    } else {
+        &aim.prioritize
+    };
+    let team = localplayer.team();
     let ranked = aimbot::rank(
         localplayer,
         &crosshair,
         true,
-        |_, p| Some((body_center(p), ())),
+        heals,
+        prioritize,
+        |_, p| {
+            let hurt = p.team() != team || p.health() < p.max_health();
+            hurt.then(|| (body_center(p), ()))
+        },
         |_, _| (),
     );
     let wait = settings.wait_for_shot;

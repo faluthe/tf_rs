@@ -278,6 +278,11 @@ impl ProjectileWeapon {
         matches!(self, Self::StickybombLauncher)
     }
 
+    /// Heals teammates it hits, so aims at them as well as enemies
+    pub fn heals(self) -> bool {
+        matches!(self, Self::Crossbow)
+    }
+
     /// Charges while attack is held and fires as it's let go
     pub fn charges(self) -> bool {
         matches!(self, Self::StickybombLauncher | Self::Huntsman)
