@@ -218,7 +218,7 @@ fn color_popup(nk: &Nuklear, c: Rect, target: &ColorTarget, title: &str, config:
     let (color, on) = target.get(config);
     let mut head = Strip::new(Rect::new(c.x, c.y, c.w, TITLE_H));
     nk.text(
-        head.right(60.0),
+        head.right(76.0),
         &color.hex_string(),
         TextFont::Small,
         p.text_dim,

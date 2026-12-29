@@ -702,11 +702,12 @@ impl Nuklear {
         refreshed
     }
 
-    /// Saturation/value square, hue bar and presets for `color` filling `r`, which must be
-    /// `COLOR_EDITOR_H` tall. Alpha is kept as it is. Returns whether the color changed.
+    /// Saturation/value square, hue and alpha bars and presets for `color` filling `r`, which must
+    /// be `COLOR_EDITOR_H` tall. Presets keep the alpha. Returns whether the color changed.
     pub fn color_editor(&self, r: Rect, color: &mut Color) -> bool {
         const SV_H: f32 = 110.0;
         const HUE_H: f32 = 10.0;
+        const ALPHA_H: f32 = 10.0;
         const PRESET_H: f32 = 14.0;
         const GAP: f32 = 8.0;
         let p = self.pal();
@@ -785,14 +786,7 @@ impl Nuklear {
                     );
                 }
             }
-            let x = (s.b.x + hsva[0] * s.b.w).round();
-            let mark = nr(x - 2.0, s.b.y - 2.0, 4.0, s.b.h + 4.0);
-            self.fill_at(
-                nr(mark.x - 1.0, mark.y - 1.0, mark.w + 2.0, mark.h + 2.0),
-                1.0,
-                Color::rgba(0, 0, 0, 150),
-            );
-            self.fill_at(mark, 1.0, Color::WHITE);
+            self.bar_mark(s.b, hsva[0]);
         }
 
         if changed {
@@ -805,10 +799,35 @@ impl Nuklear {
             *last = new;
             *color = new;
         }
+
+        // Alpha, from clear to opaque over a checkerboard
+        let alpha_r = Rect::new(r.x, hue_r.y + HUE_H + GAP, r.w, ALPHA_H);
+        if let Some(s) = self.alloc(alpha_r) {
+            if self.held(&s, s.b) {
+                let (mx, _) = self.mouse();
+                let share = ((mx - s.b.x) / (s.b.w - 1.0)).clamp(0.0, 1.0);
+                color.a = (share * 255.0).round() as u8;
+                *last = *color;
+                changed = true;
+            }
+            const CHECKER: f32 = ALPHA_H / 2.0;
+            self.fill_at(s.b, 0.0, Color::hex(0x999999));
+            for i in 0..(s.b.w / CHECKER).ceil() as usize {
+                let x = i as f32 * CHECKER;
+                let y = (i % 2) as f32 * CHECKER;
+                let square = nr(s.b.x + x, s.b.y + y, CHECKER.min(s.b.w - x), CHECKER);
+                self.fill_at(square, 0.0, Color::hex(0x666666));
+            }
+            let solid = color.opaque().fade(self.opacity());
+            let clear = Color { a: 0, ..solid }.into();
+            let solid = solid.into();
+            unsafe { nk_fill_rect_multi_color(self.canvas(), s.b, clear, solid, solid, clear) };
+            self.bar_mark(s.b, color.a as f32 / 255.0);
+        }
         drop(pickers);
 
         // Presets, 6 to a row
-        let top = r.y + SV_H + GAP + HUE_H + GAP;
+        let top = alpha_r.y + ALPHA_H + GAP;
         let w = ((r.w - 5.0 * 4.0) / 6.0).floor();
         for (i, &preset) in PRESETS.iter().enumerate() {
             let (col, row) = (i % 6, i / 6);
@@ -837,6 +856,18 @@ impl Nuklear {
         }
         changed
     }
+
+    /// Marks `share` of the way along a color editor bar
+    fn bar_mark(&self, bar: nk_rect, share: f32) {
+        let x = (bar.x + share * bar.w).round();
+        let mark = nr(x - 2.0, bar.y - 2.0, 4.0, bar.h + 4.0);
+        self.fill_at(
+            nr(mark.x - 1.0, mark.y - 1.0, mark.w + 2.0, mark.h + 2.0),
+            1.0,
+            Color::rgba(0, 0, 0, 150),
+        );
+        self.fill_at(mark, 1.0, Color::WHITE);
+    }
 }
 
 impl Color {
@@ -845,11 +876,11 @@ impl Color {
         Color::rgba(c.r, c.g, c.b, 255)
     }
 
-    /// `#RRGGBB`
+    /// `#RRGGBBAA`
     pub fn hex_string(&self) -> String {
-        format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
+        format!("{self}").to_uppercase()
     }
 }
 
 /// Height `color_editor` needs
-pub const COLOR_EDITOR_H: f32 = 110.0 + 8.0 + 10.0 + 8.0 + 14.0 * 2.0 + 4.0;
+pub const COLOR_EDITOR_H: f32 = 110.0 + 3.0 * 8.0 + 2.0 * 10.0 + 14.0 * 2.0 + 4.0;
