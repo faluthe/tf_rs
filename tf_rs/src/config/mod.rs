@@ -673,6 +673,9 @@ struct_with_serialize! {
         pub projectile: bool,
         /// How far ahead to simulate targets for projectiles, in milliseconds
         pub max_sim_time: i32,
+        /// Only take projectile shots aimed at a point inside the field of view, not just at a target
+        /// that is inside it now
+        pub aim_inside_fov: bool,
         /// Hit chance and waiting, for each projectile weapon
         pub weapons: ProjectileWeaponsConfig,
         /// Switches whether the aim key charges the weapons set to
@@ -840,6 +843,7 @@ impl Default for AimbotConfig {
             strafe_air: true,
             projectile: false,
             max_sim_time: 2000,
+            aim_inside_fov: false,
             weapons: Default::default(),
             charge_key: KeyConfig::default(),
             splash: true,

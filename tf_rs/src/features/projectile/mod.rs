@@ -109,6 +109,8 @@ pub enum Reject {
     Blocked,
     /// The projectile flies past the target, or gets to it before the target does
     Miss,
+    /// The point is outside the field of view
+    Outside,
 }
 
 /// The launcher put away to drop its charge, taken back out on the next command
@@ -246,8 +248,17 @@ fn aim_and_fire(
         |_, _| (),
     );
     let wait = settings.wait_for_shot;
-    let search =
-        |selected: &Selected<()>| find_shot(localplayer, config, info, selected, min_chance, wait);
+    let search = |selected: &Selected<()>| {
+        find_shot(
+            localplayer,
+            config,
+            info,
+            &crosshair,
+            selected,
+            min_chance,
+            wait,
+        )
+    };
     let mut hidden_searches = HIDDEN_SEARCHES;
     let mut chosen: Option<(Selected<()>, Option<Searched>)> = None;
     for selected in ranked {
@@ -453,6 +464,7 @@ fn find_shot(
     localplayer: &Player,
     config: &Config,
     info: ProjectileInfo,
+    crosshair: &aimbot::Crosshair,
     selected: &Selected<()>,
     min_chance: f32,
     wait: bool,
@@ -492,6 +504,7 @@ fn find_shot(
         use_splash: aim.splash && info.splash_radius > 0.0,
         splash_slack: info.splash_radius / solver.speed,
         min_chance: min_chance * aimbot::hit_chance_scale(aim, selected.distance),
+        inside: aim.aim_inside_fov.then_some(crosshair),
         solver,
     };
 
@@ -512,6 +525,7 @@ struct Tally {
     bad: u32,
     blocked: u32,
     miss: u32,
+    outside: u32,
 }
 
 impl Tally {
@@ -521,6 +535,7 @@ impl Tally {
             Reject::Bad => self.bad += 1,
             Reject::Blocked => self.blocked += 1,
             Reject::Miss => self.miss += 1,
+            Reject::Outside => self.outside += 1,
         }
     }
 }
@@ -540,6 +555,8 @@ struct Search<'a> {
     splash_slack: f32,
     /// Least chance a shot must have to land near enough to the target
     min_chance: f32,
+    /// Crosshair whose field of view points have to be inside, none to aim anywhere
+    inside: Option<&'a aimbot::Crosshair<'a>>,
 }
 
 impl Search<'_> {
@@ -650,7 +667,8 @@ impl Search<'_> {
                 let blocked = diag.blocked > before.blocked
                     && diag.late == before.late
                     && diag.bad == before.bad
-                    && diag.miss == before.miss;
+                    && diag.miss == before.miss
+                    && diag.outside == before.outside;
                 blocked_ticks = if blocked { blocked_ticks + 1 } else { 0 };
                 if blocked_ticks >= give_up_ticks
                     || self.out_of_reach(&origin, &sim.velocity(), target.max_speed(), ticks)
@@ -832,6 +850,10 @@ impl Search<'_> {
         predicted: Option<&Hull>,
         diag: &mut Tally,
     ) -> Option<Shot> {
+        if self.inside.is_some_and(|c| !c.contains(point)) {
+            diag.count(Reject::Outside);
+            return None;
+        }
         let solver = &self.solver;
         // Straight flights the world surely blocks are turned down before working out which way
         // the projectile heads, the costliest part

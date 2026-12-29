@@ -230,6 +230,7 @@ fn aimbot() -> Tab {
                             50,
                             " ms",
                         ),
+                        toggle("Only aim inside FOV", get!(aimbot.aim_inside_fov)),
                         toggle("Splash", get!(aimbot.splash)),
                         toggle("Auto detonate", get!(aimbot.auto_detonate)),
                         toggle("Shot notifications", get!(aimbot.shot_notifications)),

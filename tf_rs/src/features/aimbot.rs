@@ -166,6 +166,15 @@ impl<'a> Crosshair<'a> {
         let fov = self.view.fov_to(&helpers::calculate_angle(&self.eye, pos));
         fov_score(self.aim, fov, self.eye.distance_to(pos))
     }
+
+    /// Whether `pos` is inside the field of view for its range. By the real angle to it, `fov_to`
+    /// squares the pitch and would leave out the feet of anyone close.
+    pub fn contains(&self, pos: &Vec3) -> bool {
+        let (forward, _, _) = self.view.angle_vectors();
+        let direction = (*pos - self.eye).normalized();
+        let angle = forward.dot(&direction).clamp(-1.0, 1.0).acos().to_degrees();
+        angle <= fov_at(self.aim, self.eye.distance_to(pos))
+    }
 }
 
 /// The middle of an entity's box
@@ -446,5 +455,20 @@ mod tests {
         // 10 degrees off up close is a third of the way out, 4 far away most of it
         assert!(fov_score(&aim, 10.0, 300.0) < fov_score(&aim, 4.0, 3000.0));
         assert!(fov_score(&aim, 6.0, 3000.0) > 1.0);
+    }
+
+    #[test]
+    fn contains_points_inside_the_fov() {
+        let aim = AimbotConfig {
+            range_scale: false,
+            ..aim()
+        };
+        let crosshair = Crosshair::new(&aim, Vec3::default(), Vec3::default());
+        let at = |pitch: f32, yaw: f32| Vec3::new(pitch, yaw, 0.0).angle_vectors().0 * 500.0;
+        assert!(crosshair.contains(&at(0.0, 29.0)));
+        assert!(!crosshair.contains(&at(0.0, 31.0)));
+        assert!(crosshair.contains(&at(29.0, 0.0)));
+        assert!(!crosshair.contains(&at(31.0, 0.0)));
+        assert!(!crosshair.contains(&at(0.0, 180.0)));
     }
 }
