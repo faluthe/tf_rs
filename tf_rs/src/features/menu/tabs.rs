@@ -180,7 +180,11 @@ fn aimbot() -> Tab {
                         slider("Close range", get!(aimbot.close_range), 0, 3000, 50, " u")
                             .dep(range),
                         slider("Far range", get!(aimbot.far_range), 0, 5000, 50, " u").dep(range),
-                        toggle("Draw FOV circle", get!(aimbot.draw_fov)),
+                        toggle_color(
+                            "Draw FOV circle",
+                            get!(aimbot.draw_fov),
+                            get!(aimbot.fov_color),
+                        ),
                     ],
                 )
                 .gate(aim),

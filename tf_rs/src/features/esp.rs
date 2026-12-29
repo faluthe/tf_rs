@@ -718,7 +718,7 @@ pub fn draw_fov(surface: &Surface, config: &Config) {
 
     let aim = &config.aimbot;
     let (width, height) = Interfaces::engine_client().get_screen_size();
-    surface.draw_set_color(255, 255, 255, 255);
+    surface.draw_set_color_c(&aim.fov_color);
     // Scaled with range, the far one inside the close one
     let far = aim.range_scale.then_some(aim.far_fov.min(aim.fov));
     for fov in std::iter::once(aim.fov).chain(far) {

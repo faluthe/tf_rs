@@ -650,6 +650,7 @@ struct_with_serialize! {
         /// Percent of the weapon's hit chance a projectile shot needs at `close_range` and closer
         pub close_hit_chance: i32,
         pub draw_fov: bool,
+        pub fov_color: Color,
         pub ignore: IgnoreConfig,
         /// Player categories aimed at before anyone else
         pub prioritize: CategorySet,
@@ -828,6 +829,7 @@ impl Default for AimbotConfig {
             far_fov: 5,
             close_hit_chance: 25,
             draw_fov: false,
+            fov_color: Color::hex(0xffffff),
             ignore: Default::default(),
             prioritize: Default::default(),
             disable_when_spectated: 0,
