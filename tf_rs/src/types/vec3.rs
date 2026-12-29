@@ -11,21 +11,12 @@ impl Vec3 {
         Vec3 { x, y, z }
     }
 
+    /// Degrees between the directions of two view angles
     pub fn fov_to(&self, other: &Vec3) -> f32 {
-        let mut dx = (self.x - other.x).rem_euclid(360.0);
-        let mut dy = (self.y - other.y).rem_euclid(360.0);
-
-        if dx > 180.0 {
-            dx -= 360.0;
-        }
-        if dy > 180.0 {
-            dy -= 360.0;
-        }
-
-        dx = dx.clamp(-89.0, 89.0);
-        dy = dy.clamp(-180.0, 180.0);
-
-        (dx * dx) + (dy * dy).sqrt()
+        let (a, _, _) = self.angle_vectors();
+        let (b, _, _) = other.angle_vectors();
+        // Unlike the arc cosine this stays precise for small angles
+        a.cross(&b).length().atan2(a.dot(&b)).to_degrees()
     }
 }
 
@@ -133,4 +124,27 @@ impl std::ops::AddAssign for Vec3 {
 pub fn normalize_angle(a: f32) -> f32 {
     let a = (a + 180.0).rem_euclid(360.0) - 180.0;
     if a == -180.0 { 180.0 } else { a }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fov(a: (f32, f32), b: (f32, f32)) -> f32 {
+        Vec3::new(a.0, a.1, 0.0).fov_to(&Vec3::new(b.0, b.1, 0.0))
+    }
+
+    #[test]
+    fn fov_is_the_angle_between_views() {
+        assert!((fov((0.0, 0.0), (6.0, 0.0)) - 6.0).abs() < 1e-3);
+        assert!((fov((0.0, 0.0), (0.0, 6.0)) - 6.0).abs() < 1e-3);
+        assert!((fov((0.0, 0.0), (0.0, 0.1)) - 0.1).abs() < 1e-3);
+        assert!((fov((0.0, 175.0), (0.0, -175.0)) - 10.0).abs() < 1e-3);
+        assert!((fov((0.0, 0.0), (0.0, 180.0)) - 180.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn yaw_counts_for_less_looking_up() {
+        assert!(fov((-80.0, 0.0), (-80.0, 30.0)) < 6.0);
+    }
 }

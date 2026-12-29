@@ -167,13 +167,9 @@ impl<'a> Crosshair<'a> {
         fov_score(self.aim, fov, self.eye.distance_to(pos))
     }
 
-    /// Whether `pos` is inside the field of view for its range. By the real angle to it, `fov_to`
-    /// squares the pitch and would leave out the feet of anyone close.
+    /// Whether `pos` is inside the field of view for its range
     pub fn contains(&self, pos: &Vec3) -> bool {
-        let (forward, _, _) = self.view.angle_vectors();
-        let direction = (*pos - self.eye).normalized();
-        let angle = forward.dot(&direction).clamp(-1.0, 1.0).acos().to_degrees();
-        angle <= fov_at(self.aim, self.eye.distance_to(pos))
+        self.score(pos) <= 1.0
     }
 }
 
