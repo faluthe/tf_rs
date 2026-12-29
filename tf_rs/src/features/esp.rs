@@ -711,7 +711,6 @@ fn fill_convex(surface: &Surface, points: &[crate::types::Vec2]) {
     }
 }
 
-// TODO: Fix for scoped weapons
 pub fn draw_fov(surface: &Surface, config: &Config) {
     if !aimbot::enabled(config) || !config.aimbot.draw_fov {
         return;
@@ -723,8 +722,13 @@ pub fn draw_fov(surface: &Surface, config: &Config) {
     // Scaled with range, the far one inside the close one
     let far = aim.range_scale.then_some(aim.far_fov.min(aim.fov));
     for fov in std::iter::once(aim.fov).chain(far) {
-        let radius = (f32::tan((fov as f32 / 2.0).to_radians()) / f32::tan(45.0f32.to_radians()))
-            * (width as f32 / 2.0);
+        let Some(radius) = helpers::view::angle_radius(fov as f32) else {
+            continue;
+        };
+        // Outside the corners none of it would show
+        if radius > (width as f32).hypot(height as f32) / 2.0 {
+            continue;
+        }
         surface.draw_circle(width / 2, height / 2, radius as i32, 255);
     }
 }

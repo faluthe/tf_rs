@@ -23,6 +23,16 @@ struct Camera {
     fov: f32,
 }
 
+impl Camera {
+    /// Pixels from the middle of the screen per unit off to the side at depth 1
+    fn scale(&self, width: f32, height: f32) -> f32 {
+        // The fov is for 4:3, the engine widens it to the screen's aspect ratio. Its half width at
+        // depth 1 is then tan(fov / 2) * aspect * 3 / 4, which spans half the screen width.
+        let half = (self.fov / 2.0).to_radians().tan() * (width / height) * 0.75;
+        (width / 2.0) / half
+    }
+}
+
 static CAMERA: Mutex<Option<Camera>> = Mutex::new(None);
 
 /// Remember the main view's camera, from OverrideView once it's final
@@ -55,12 +65,20 @@ pub fn world_to_screen(point: &Vec3) -> Option<Vec2> {
     if depth < 0.1 {
         return None;
     }
-    // The fov is for 4:3, the engine widens it to the screen's aspect ratio. Its half width at
-    // depth 1 is then tan(fov / 2) * aspect * 3 / 4, which spans half the screen width.
-    let half = (camera.fov / 2.0).to_radians().tan() * (width / height) * 0.75;
-    let scale = (width / 2.0) / half;
+    let scale = camera.scale(width, height);
     Some(Vec2::new(
         width / 2.0 + delta.dot(&camera.right) / depth * scale,
         height / 2.0 - delta.dot(&camera.up) / depth * scale,
     ))
+}
+
+/// Radius on the screen of the circle of points `degrees` off the middle, none from 90 on, where
+/// they're no longer in front of the camera
+pub fn angle_radius(degrees: f32) -> Option<f32> {
+    if degrees >= 90.0 {
+        return None;
+    }
+    let camera = (*CAMERA.lock().unwrap())?;
+    let (width, height) = Interfaces::engine_client().get_screen_size();
+    Some(degrees.to_radians().tan() * camera.scale(width as f32, height as f32))
 }
