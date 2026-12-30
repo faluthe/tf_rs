@@ -43,6 +43,7 @@ struct_with_serialize! {
         pub esp: ESPConfig,
         pub aimbot: AimbotConfig,
         pub backtrack: BacktrackConfig,
+        pub crits: CritsConfig,
         pub thirdperson: KeyConfig,
         pub spectator_list: bool,
         pub bind_list: bool,
@@ -67,6 +68,22 @@ struct_with_serialize! {
         /// Top left of the spectator list, kept on screen
         pub spectators_x: i32,
         pub spectators_y: i32,
+        /// Top left of the crit indicator
+        pub crits_x: i32,
+        pub crits_y: i32,
+    }
+}
+
+struct_with_serialize! {
+    #[derive(Default, Clone)]
+    pub struct CritsConfig {
+        /// Makes attacks crit while it's on
+        pub key: KeyConfig,
+        /// Make melee attacks crit without the key
+        pub melee: bool,
+        /// Keep attacks from critting on their own, saving the crit for when it's wanted
+        pub avoid: bool,
+        pub indicator: bool,
     }
 }
 
@@ -80,6 +97,8 @@ impl Default for LayoutConfig {
             // Against the right edge
             spectators_x: i32::MAX,
             spectators_y: 360,
+            crits_x: 60,
+            crits_y: 500,
         }
     }
 }

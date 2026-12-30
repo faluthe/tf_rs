@@ -16,6 +16,7 @@ pub enum FnSig {
     SendDatagram(extern "C" fn(*mut c_void, *mut c_void) -> i32),
     InputCreateMove(extern "C" fn(*mut c_void, i32, f32, bool)),
     GetUserCmd(extern "C" fn(*mut c_void, i32) -> *mut UserCmd),
+    RunCommand(extern "C" fn(*mut c_void, *mut c_void, *mut UserCmd, *mut c_void)),
     PollEvent(extern "C" fn(*mut c_void) -> i32),
     SwapWindow(extern "C" fn(*mut c_void) -> i32),
     None,
@@ -33,6 +34,7 @@ impl fmt::Pointer for FnSig {
             FnSig::SendDatagram(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::InputCreateMove(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::GetUserCmd(func) => write!(f, "{:p}", *func as *const c_void),
+            FnSig::RunCommand(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::PollEvent(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::SwapWindow(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::None => write!(f, "None"),
@@ -149,6 +151,22 @@ impl FnSig {
         }
     }
 
+    pub fn call_run_command(
+        &self,
+        this: *mut c_void,
+        player: *mut c_void,
+        cmd: *mut UserCmd,
+        move_helper: *mut c_void,
+    ) -> Result<()> {
+        match self {
+            FnSig::RunCommand(f) => {
+                f(this, player, cmd, move_helper);
+                Ok(())
+            }
+            _ => Err(anyhow!("Invalid RunCommand function signature")),
+        }
+    }
+
     pub fn call_poll_event(&self, a: *mut c_void) -> Result<i32> {
         match self {
             FnSig::PollEvent(f) => Ok(f(a)),
@@ -201,6 +219,12 @@ impl FnSig {
             FnSig::GetUserCmd(_) => FnSig::GetUserCmd(unsafe {
                 mem::transmute::<*mut c_void, extern "C" fn(*mut c_void, i32) -> *mut UserCmd>(ptr)
             }),
+            FnSig::RunCommand(_) => FnSig::RunCommand(unsafe {
+                mem::transmute::<
+                    *mut c_void,
+                    extern "C" fn(*mut c_void, *mut c_void, *mut UserCmd, *mut c_void),
+                >(ptr)
+            }),
             FnSig::PollEvent(_) => FnSig::PollEvent(unsafe {
                 mem::transmute::<*mut c_void, extern "C" fn(*mut c_void) -> i32>(ptr)
             }),
@@ -222,6 +246,7 @@ impl FnSig {
             FnSig::SendDatagram(f) => Ok(*f as *mut c_void),
             FnSig::InputCreateMove(f) => Ok(*f as *mut c_void),
             FnSig::GetUserCmd(f) => Ok(*f as *mut c_void),
+            FnSig::RunCommand(f) => Ok(*f as *mut c_void),
             FnSig::PollEvent(f) => Ok(*f as *mut c_void),
             FnSig::SwapWindow(f) => Ok(*f as *mut c_void),
             FnSig::None => Err(anyhow!("FnSig is None")),

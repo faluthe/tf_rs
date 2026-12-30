@@ -58,6 +58,8 @@ impl Player {
     offset_get!(fn conds_3: u32, 0x1F70);
     offset_get!(fn conds_4: u32, 0x1F74);
     offset_get!(fn invisibility: f32, 0x1FE8);
+    offset_get!(fn crit_mult_: i32, 0x214C);
+    offset_get!(fn next_melee_crit: i32, 0x227C);
     offset_get!(fn observer_target_: i32, 0x1648);
     offset_get!(pub fn eye_yaw: f32, 0x23F0);
     offset_get!(pub fn eye_pitch: f32, 0x23EC);
@@ -306,6 +308,44 @@ impl Player {
             || self.in_cond(Cond::InvulnerableCardEffect)
     }
 
+    /// Every attack is already a crit, CTFPlayerShared::IsCritBoosted
+    pub fn is_crit_boosted(&self) -> bool {
+        const BOOSTS: [Cond; 11] = [
+            Cond::CritBoosted,
+            Cond::CritBoostedPumpkin,
+            Cond::CritBoostedUserBuff,
+            Cond::CritBoostedDemoCharge,
+            Cond::CritBoostedFirstBlood,
+            Cond::CritBoostedBonusTime,
+            Cond::CritBoostedCtfCapture,
+            Cond::CritBoostedOnKill,
+            Cond::CritBoostedCardEffect,
+            Cond::CritBoostedRuneTemp,
+            Cond::CritBoostedRageBuff,
+        ];
+        // The Phlogistinator's only covers the primary weapon
+        let boosted = BOOSTS.into_iter().any(|cond| {
+            let primary_only = cond == Cond::CritBoostedRageBuff;
+            self.in_cond(cond)
+                && (!primary_only || self.active_weapon().is_some_and(|w| w.is_primary()))
+        });
+        boosted
+            || self.active_weapon().is_some_and(|weapon| {
+                let below = weapon.attrib_float(1.0, c"mult_crit_when_health_is_below_percent");
+                below < 1.0 && (self.health() as f32) < below * self.max_health() as f32
+            })
+    }
+
+    /// How much more likely crits are from recent damage, 1 to 4
+    pub fn crit_mult(&self) -> f32 {
+        1.0 + (self.crit_mult_() as f32 / 255.0).clamp(0.0, 1.0) * 3.0
+    }
+
+    /// The next melee swing is a crit from a shield charge
+    pub fn next_melee_crits(&self) -> bool {
+        self.next_melee_crit() == 2
+    }
+
     pub fn is_soldier(&self) -> bool {
         self.player_class() == PlayerClass::Soldier
     }
@@ -355,6 +395,7 @@ pub enum PlayerClass {
 
 #[allow(dead_code)]
 #[repr(u32)]
+#[derive(PartialEq, Clone, Copy)]
 pub enum Cond {
     Zoomed = 1,
     Disguised = 3,
@@ -364,17 +405,28 @@ pub enum Cond {
     Taunting = 7,
     /// A cloaked spy bumped into something, flickering into view
     StealthedBlink = 9,
+    CritBoosted = 11,
     ShieldCharge = 17,
     Burning = 22,
     Urine = 24,
     MadMilk = 27,
+    CritBoostedPumpkin = 33,
+    CritBoostedUserBuff = 34,
+    CritBoostedDemoCharge = 35,
+    CritBoostedFirstBlood = 37,
+    CritBoostedBonusTime = 38,
+    CritBoostedCtfCapture = 39,
+    CritBoostedOnKill = 40,
+    CritBoostedRageBuff = 44,
     /// Uber whose effect only shows for a moment after taking damage
     InvulnerableHideUnlessDamaged = 51,
     /// Uber from a canteen
     InvulnerableUserBuff = 52,
+    CritBoostedCardEffect = 56,
     /// Uber from Mann vs. Machine power up cards
     InvulnerableCardEffect = 57,
     /// Set by the server from a blast jump until it sees us land, the same span as the rocket
     /// and sticky jumper whistle
     BlastJumping = 81,
+    CritBoostedRuneTemp = 105,
 }

@@ -352,10 +352,25 @@ fn aimbot() -> Tab {
             ],
         )],
     );
+    let accuracy = Sub::new(
+        "Crits",
+        vec![Block::two(
+            vec![Card::new(
+                "Crits",
+                vec![
+                    bind("Force crits", Bind::Crit),
+                    toggle("Always crit with melee", get!(crits.melee)),
+                    toggle("Avoid random crits", get!(crits.avoid)),
+                    toggle("Indicator", get!(crits.indicator)),
+                ],
+            )],
+            vec![],
+        )],
+    );
     Tab {
         label: "Aimbot",
         icon: Icon::Crosshair,
-        subs: vec![general, projectile_sub],
+        subs: vec![general, projectile_sub, accuracy],
     }
 }
 

@@ -3,6 +3,7 @@ pub mod backtrack;
 pub mod binds;
 pub mod blast_jump;
 pub mod chams;
+pub mod crits;
 pub mod engine_prediction;
 pub mod esp;
 pub mod fake_ping;

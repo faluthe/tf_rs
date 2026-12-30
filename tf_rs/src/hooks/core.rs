@@ -14,6 +14,7 @@ const FRAME_STAGE_NOTIFY_INDEX: usize = 35;
 const SEND_DATAGRAM_INDEX: usize = 44;
 const INPUT_CREATE_MOVE_INDEX: usize = 3;
 const GET_USER_CMD_INDEX: usize = 8;
+const RUN_COMMAND_INDEX: usize = 18;
 
 pub static H: Lazy<RwLock<Hooks>> = Lazy::new(|| RwLock::new(Hooks::default()));
 
@@ -24,6 +25,7 @@ pub struct Hooks {
     pub panel: VmtShadow,
     pub model_render: VmtShadow,
     pub input: VmtShadow,
+    pub prediction: VmtShadow,
     /// The net channel is recreated each connection and hooked when one is found
     pub net_chan: VmtShadow,
     /// Hooks of earlier net channels, kept alive as a freed channel may still point at them
@@ -94,6 +96,14 @@ impl Hooks {
             Err(e) => log::warn!("Command numbers can't be changed: {e:#}"),
         }
 
+        w.prediction =
+            VmtShadow::new(Interfaces::prediction().this()).context("Prediction vtable")?;
+        w.prediction
+            .hook(RUN_COMMAND_INDEX, FnSig::RunCommand(hk_run_command))
+            .context("RunCommand hook")?;
+        w.prediction.install().context("Prediction vtable")?;
+        log::debug!("Hooked RunCommand");
+
         w.poll_event
             .hook("SDL_PollEvent\0", FnSig::PollEvent(hk_poll_event))
             .context("SDL_PollEvent hook")?;
@@ -119,6 +129,7 @@ impl Hooks {
             ("DrawModelExecute", w.model_render.restore()),
             ("FrameStageNotify", w.client.restore()),
             ("CInput", w.input.restore()),
+            ("RunCommand", w.prediction.restore()),
             ("SDL_PollEvent", w.poll_event.restore()),
             ("SDL_GL_SwapWindow", w.swap_window.restore()),
         ];
@@ -168,6 +179,10 @@ impl Hooks {
 
     pub fn get_user_cmd() -> FnSig {
         H.read().unwrap().input.original(GET_USER_CMD_INDEX)
+    }
+
+    pub fn run_command() -> FnSig {
+        H.read().unwrap().prediction.original(RUN_COMMAND_INDEX)
     }
 
     pub fn send_datagram() -> FnSig {
