@@ -109,9 +109,7 @@ impl Roll {
 
         let mut damage = weapon.attrib_float(data.damage as f32, c"mult_dmg");
         if !melee && data.bullets >= 1 {
-            damage *= weapon
-                .attrib_float(data.bullets as f32, c"mult_bullets_per_shot")
-                .trunc();
+            damage *= weapon.bullets_per_shot(&data) as f32;
         }
         let mult = localplayer.crit_mult();
         let (base, kind) = if melee {

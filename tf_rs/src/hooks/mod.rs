@@ -1,5 +1,6 @@
 mod core;
 mod create_move;
+mod dispatch_user_message;
 mod do_post_screen_space_effects;
 pub(crate) mod draw_model_execute;
 mod fn_sig;
@@ -16,6 +17,7 @@ mod vmtshadow;
 pub use core::*;
 pub use create_move::reset_thirdperson;
 use create_move::*;
+use dispatch_user_message::*;
 use do_post_screen_space_effects::*;
 use draw_model_execute::*;
 use fn_sig::*;

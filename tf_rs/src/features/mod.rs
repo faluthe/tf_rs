@@ -14,6 +14,7 @@ pub mod melee;
 pub mod menu;
 pub mod movement;
 pub mod movesim;
+pub mod no_spread;
 pub mod notifications;
 pub mod overlay;
 pub mod pickups;

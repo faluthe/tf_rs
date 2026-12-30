@@ -11,6 +11,7 @@ const DO_POST_SCREEN_SPACE_EFFECTS_INDEX: usize = 40;
 const PAINT_TRAVERSE_INDEX: usize = 42;
 const DRAW_MODEL_EXECUTE_INDEX: usize = 19;
 const FRAME_STAGE_NOTIFY_INDEX: usize = 35;
+const DISPATCH_USER_MESSAGE_INDEX: usize = 36;
 const SEND_DATAGRAM_INDEX: usize = 44;
 const INPUT_CREATE_MOVE_INDEX: usize = 3;
 const GET_USER_CMD_INDEX: usize = 8;
@@ -84,8 +85,14 @@ impl Hooks {
                 FnSig::FrameStageNotify(hk_frame_stage_notify),
             )
             .context("FrameStageNotify hook")?;
+        w.client
+            .hook(
+                DISPATCH_USER_MESSAGE_INDEX,
+                FnSig::DispatchUserMessage(hk_dispatch_user_message),
+            )
+            .context("DispatchUserMessage hook")?;
         w.client.install().context("Client vtable")?;
-        log::debug!("Hooked FrameStageNotify");
+        log::debug!("Hooked FrameStageNotify and DispatchUserMessage");
 
         // Only changing command numbers needs these, carry on without
         match hook_input() {
@@ -127,7 +134,7 @@ impl Hooks {
             ("ClientMode", w.client_mode.restore()),
             ("PaintTraverse", w.panel.restore()),
             ("DrawModelExecute", w.model_render.restore()),
-            ("FrameStageNotify", w.client.restore()),
+            ("Client", w.client.restore()),
             ("CInput", w.input.restore()),
             ("RunCommand", w.prediction.restore()),
             ("SDL_PollEvent", w.poll_event.restore()),
@@ -171,6 +178,13 @@ impl Hooks {
 
     pub fn frame_stage_notify() -> FnSig {
         H.read().unwrap().client.original(FRAME_STAGE_NOTIFY_INDEX)
+    }
+
+    pub fn dispatch_user_message() -> FnSig {
+        H.read()
+            .unwrap()
+            .client
+            .original(DISPATCH_USER_MESSAGE_INDEX)
     }
 
     pub fn input_create_move() -> FnSig {

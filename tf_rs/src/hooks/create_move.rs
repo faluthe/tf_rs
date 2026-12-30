@@ -4,7 +4,7 @@ use crate::{
     config::Config,
     features::{
         aimbot, attack, backtrack, binds::Bind, crits, engine_prediction::Prediction, fake_ping,
-        movement, projectile, sticky,
+        movement, no_spread, projectile, sticky,
     },
     helpers,
     hooks::Hooks,
@@ -69,6 +69,7 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
     drop(prediction);
     let attacks = attack::attacks(&localplayer, unsafe { &*cmd });
     crits::run(&localplayer, unsafe { &mut *cmd }, &config, attacks);
+    let corrected = no_spread::run(&localplayer, unsafe { &mut *cmd }, &config, attacks);
     movement::fix_movement(unsafe { &mut *cmd }, move_angles);
 
     let tp = Bind::Thirdperson.on(&config) as i32;
@@ -79,5 +80,10 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
         }
     }
 
-    if config.aimbot.silent_aim { 0 } else { rc }
+    // Anything else would turn our own view to the command's
+    if config.aimbot.silent_aim || corrected {
+        0
+    } else {
+        rc
+    }
 }

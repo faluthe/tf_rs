@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
 
 use crate::{
     types::{NetChannelInfo, PlayerInfo},
@@ -27,6 +27,16 @@ impl EngineClient {
         );
         f(self.this, &mut width, &mut height);
         (width, height)
+    }
+
+    /// Run `command` on the server as if typed into our console
+    pub fn server_cmd(&self, command: &CStr) {
+        let f = vfunc!(
+            self.vtable,
+            6,
+            extern "C" fn(*mut c_void, *const c_char, bool) -> ()
+        );
+        f(self.this, command.as_ptr(), true);
     }
 
     pub fn get_player_info(&self, index: i32) -> PlayerInfo {

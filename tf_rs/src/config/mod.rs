@@ -44,6 +44,7 @@ struct_with_serialize! {
         pub aimbot: AimbotConfig,
         pub backtrack: BacktrackConfig,
         pub crits: CritsConfig,
+        pub no_spread: NoSpreadConfig,
         pub thirdperson: KeyConfig,
         pub spectator_list: bool,
         pub bind_list: bool,
@@ -71,6 +72,9 @@ struct_with_serialize! {
         /// Top left of the crit indicator
         pub crits_x: i32,
         pub crits_y: i32,
+        /// Top left of the no spread indicator
+        pub no_spread_x: i32,
+        pub no_spread_y: i32,
     }
 }
 
@@ -87,6 +91,15 @@ struct_with_serialize! {
     }
 }
 
+struct_with_serialize! {
+    #[derive(Default, Clone)]
+    pub struct NoSpreadConfig {
+        /// Aim bullets so they land where we look
+        pub hitscan: bool,
+        pub indicator: bool,
+    }
+}
+
 impl Default for LayoutConfig {
     fn default() -> Self {
         LayoutConfig {
@@ -99,6 +112,8 @@ impl Default for LayoutConfig {
             spectators_y: 360,
             crits_x: 60,
             crits_y: 500,
+            no_spread_x: 60,
+            no_spread_y: 640,
         }
     }
 }

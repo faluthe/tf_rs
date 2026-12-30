@@ -24,6 +24,12 @@ impl NetChannelInfo {
         Some(NetChannelInfo { this, vtable })
     }
 
+    /// Connected to a server run by this game
+    pub fn is_loopback(&self) -> bool {
+        let f = vfunc!(self.vtable, 6, (*mut c_void) -> bool);
+        f(self.this)
+    }
+
     /// Current latency of `flow` in seconds
     pub fn latency(&self, flow: Flow) -> f32 {
         let f = vfunc!(self.vtable, 9, (*mut c_void, i32) -> f32);

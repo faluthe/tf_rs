@@ -139,6 +139,45 @@ impl Weapon {
         Some(unsafe { *modes.add(mode) })
     }
 
+    /// How far a bullet fired after a pause can be off, as a roll. Mostly 0, right down the middle.
+    pub fn first_shot_spread(&self) -> f32 {
+        self.attrib_float(0.0, c"mult_spread_scale_first_shot")
+    }
+
+    /// When the weapon last fired, none if the field can't be found
+    pub fn last_fire_time(&self) -> Option<f32> {
+        static OFFSET: OnceCell<Option<usize>> = OnceCell::new();
+        let entity = Entity::from_raw(self.this);
+        let offset = OFFSET.get_or_init(|| {
+            let field = datamap::find_field(entity.pred_desc_map(), c"m_flLastFireTime");
+            if field.is_none() {
+                log::warn!("m_flLastFireTime not found, bullet spread is left alone");
+            }
+            field.map(|(offset, _)| offset)
+        });
+        Some(unsafe { *entity.field(*offset.as_ref()?) })
+    }
+
+    /// Whether the server's rules or the weapon itself have pellets land in a fixed pattern, none
+    /// if that can't be told
+    pub fn fixed_pattern(&self) -> Option<bool> {
+        type FixedPattern = extern "C" fn(*mut c_void) -> bool;
+        static CHECK: OnceCell<Option<usize>> = OnceCell::new();
+        let check = CHECK.get_or_init(|| {
+            // The only function that reads the attribute
+            let segments = module::segments("client.so");
+            let check = module::find_string(&segments, c"fixed_shot_pattern")
+                .and_then(|name| module::find_lea_to(&segments, name))
+                .and_then(|lea| module::function_start(&segments, lea));
+            if check.is_none() {
+                log::warn!("Fixed spread check not found, pellet spread is left alone");
+            }
+            check
+        });
+        let check = unsafe { std::mem::transmute::<usize, FixedPattern>((*check)?) };
+        Some(check(self.this))
+    }
+
     pub fn is_primary(&self) -> bool {
         self.weapon_info()
             .is_some_and(|info| unsafe { *(info.add(WEAPON_TYPE) as *const i32) } == 0)
@@ -210,6 +249,11 @@ impl Weapon {
             extern "C" fn(*mut c_void, bool, *mut c_void) -> bool
         );
         f(self.this, false, std::ptr::null_mut())
+    }
+
+    /// Bullets each shot fires, attributes included
+    pub fn bullets_per_shot(&self, data: &ModeData) -> i32 {
+        self.attrib_float(data.bullets as f32, c"mult_bullets_per_shot") as i32
     }
 
     pub fn weapon_class(&self) -> WeaponClass {

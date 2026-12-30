@@ -11,6 +11,7 @@ use crate::{
 
 pub mod macros;
 pub mod module;
+pub mod plat_time;
 pub mod rng;
 pub mod view;
 

@@ -1,7 +1,7 @@
 use anyhow::{Result, anyhow};
 use std::{ffi::c_void, fmt, mem};
 
-use crate::types::{Matrix3x4, ModelRenderInfo, UserCmd, ViewSetup};
+use crate::types::{BfRead, Matrix3x4, ModelRenderInfo, UserCmd, ViewSetup};
 
 #[derive(Copy, Clone)]
 pub enum FnSig {
@@ -13,6 +13,7 @@ pub enum FnSig {
         extern "C" fn(*mut c_void, *mut c_void, *const ModelRenderInfo, *mut Matrix3x4),
     ),
     FrameStageNotify(extern "C" fn(*mut c_void, i32)),
+    DispatchUserMessage(extern "C" fn(*mut c_void, i32, *mut BfRead) -> bool),
     SendDatagram(extern "C" fn(*mut c_void, *mut c_void) -> i32),
     InputCreateMove(extern "C" fn(*mut c_void, i32, f32, bool)),
     GetUserCmd(extern "C" fn(*mut c_void, i32) -> *mut UserCmd),
@@ -31,6 +32,7 @@ impl fmt::Pointer for FnSig {
             FnSig::DoPostScreenSpaceEffects(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::DrawModelExecute(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::FrameStageNotify(func) => write!(f, "{:p}", *func as *const c_void),
+            FnSig::DispatchUserMessage(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::SendDatagram(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::InputCreateMove(func) => write!(f, "{:p}", *func as *const c_void),
             FnSig::GetUserCmd(func) => write!(f, "{:p}", *func as *const c_void),
@@ -114,6 +116,18 @@ impl FnSig {
                 Ok(())
             }
             _ => Err(anyhow!("Invalid FrameStageNotify function signature")),
+        }
+    }
+
+    pub fn call_dispatch_user_message(
+        &self,
+        this: *mut c_void,
+        msg_type: i32,
+        message: *mut BfRead,
+    ) -> Result<bool> {
+        match self {
+            FnSig::DispatchUserMessage(f) => Ok(f(this, msg_type, message)),
+            _ => Err(anyhow!("Invalid DispatchUserMessage function signature")),
         }
     }
 
@@ -210,6 +224,11 @@ impl FnSig {
             FnSig::FrameStageNotify(_) => FnSig::FrameStageNotify(unsafe {
                 mem::transmute::<*mut c_void, extern "C" fn(*mut c_void, i32)>(ptr)
             }),
+            FnSig::DispatchUserMessage(_) => FnSig::DispatchUserMessage(unsafe {
+                mem::transmute::<*mut c_void, extern "C" fn(*mut c_void, i32, *mut BfRead) -> bool>(
+                    ptr,
+                )
+            }),
             FnSig::SendDatagram(_) => FnSig::SendDatagram(unsafe {
                 mem::transmute::<*mut c_void, extern "C" fn(*mut c_void, *mut c_void) -> i32>(ptr)
             }),
@@ -243,6 +262,7 @@ impl FnSig {
             FnSig::DoPostScreenSpaceEffects(f) => Ok(*f as *mut c_void),
             FnSig::DrawModelExecute(f) => Ok(*f as *mut c_void),
             FnSig::FrameStageNotify(f) => Ok(*f as *mut c_void),
+            FnSig::DispatchUserMessage(f) => Ok(*f as *mut c_void),
             FnSig::SendDatagram(f) => Ok(*f as *mut c_void),
             FnSig::InputCreateMove(f) => Ok(*f as *mut c_void),
             FnSig::GetUserCmd(f) => Ok(*f as *mut c_void),

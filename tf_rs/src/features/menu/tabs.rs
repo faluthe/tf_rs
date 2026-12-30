@@ -353,7 +353,7 @@ fn aimbot() -> Tab {
         )],
     );
     let accuracy = Sub::new(
-        "Crits",
+        "Accuracy",
         vec![Block::two(
             vec![Card::new(
                 "Crits",
@@ -364,7 +364,13 @@ fn aimbot() -> Tab {
                     toggle("Indicator", get!(crits.indicator)),
                 ],
             )],
-            vec![],
+            vec![Card::new(
+                "No spread",
+                vec![
+                    toggle("Hitscan", get!(no_spread.hitscan)),
+                    toggle("Indicator", get!(no_spread.indicator)),
+                ],
+            )],
         )],
     );
     Tab {

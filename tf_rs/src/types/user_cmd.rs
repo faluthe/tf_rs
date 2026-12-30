@@ -56,14 +56,15 @@ const _: () = {
     assert!(size_of::<VerifiedUserCmd>() == 80);
 };
 
-struct Crc32(u32);
+/// The CRC-32 the game checks commands with and mixes seeds with
+pub struct Crc32(u32);
 
 impl Crc32 {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Crc32(!0)
     }
 
-    fn add(&mut self, bytes: &[u8]) {
+    pub fn add(&mut self, bytes: &[u8]) {
         for &byte in bytes {
             self.0 ^= byte as u32;
             for _ in 0..8 {
@@ -72,7 +73,7 @@ impl Crc32 {
         }
     }
 
-    fn finish(self) -> u32 {
+    pub fn finish(self) -> u32 {
         !self.0
     }
 }

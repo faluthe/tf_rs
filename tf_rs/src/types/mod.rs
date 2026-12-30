@@ -1,4 +1,5 @@
 pub mod bbox;
+pub mod bf_read;
 pub mod convar;
 pub mod datamap;
 pub mod entity;
@@ -23,6 +24,7 @@ pub mod view_setup;
 pub mod weapon;
 
 pub use bbox::BBox;
+pub use bf_read::BfRead;
 pub use convar::ConVar;
 pub use entity::ClassId;
 pub use entity::Entity;
