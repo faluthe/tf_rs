@@ -3,8 +3,8 @@ use std::ffi::c_void;
 use crate::{
     config::Config,
     features::{
-        aimbot, backtrack, binds::Bind, crits, engine_prediction::Prediction, fake_ping, movement,
-        projectile, sticky,
+        aimbot, attack, backtrack, binds::Bind, crits, engine_prediction::Prediction, fake_ping,
+        movement, projectile, sticky,
     },
     helpers,
     hooks::Hooks,
@@ -67,7 +67,8 @@ pub extern "C" fn hk_create_move(this: *mut c_void, sample_time: f32, cmd: *mut 
     }
     backtrack::run(&localplayer, cmd, &config, choice);
     drop(prediction);
-    crits::run(&localplayer, unsafe { &mut *cmd }, &config);
+    let attacks = attack::attacks(&localplayer, unsafe { &*cmd });
+    crits::run(&localplayer, unsafe { &mut *cmd }, &config, attacks);
     movement::fix_movement(unsafe { &mut *cmd }, move_angles);
 
     let tp = Bind::Thirdperson.on(&config) as i32;

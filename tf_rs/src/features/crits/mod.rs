@@ -30,7 +30,7 @@ use crate::{
     helpers::rng::{self, RandomStream},
     hooks,
     interfaces::Interfaces,
-    types::{ConVar, CritState, Player, UserCmd, Weapon, WeaponClass, user_cmd::Buttons},
+    types::{ConVar, CritState, Player, UserCmd, Weapon, WeaponClass},
 };
 use bucket::{Bucket, Kind, RAPID_DURATION, RAPID_INTERVAL, Shot};
 pub use observed::{listen, stop_listening};
@@ -205,29 +205,6 @@ fn wins(seed: i32, chance: f32) -> bool {
     (roll as f32) < chance * ROLL_RANGE as f32
 }
 
-/// Whether the command makes the held weapon attack, and so check for a crit
-fn attacks(localplayer: &Player, weapon: &Weapon, cmd: &UserCmd, was_attacking: bool) -> bool {
-    let attacking = cmd.buttons & Buttons::InAttack as i32 != 0;
-    let released = was_attacking && !attacking;
-    match weapon.weapon_class() {
-        WeaponClass::Minigun => attacking && weapon.minigun_firing(),
-        WeaponClass::Pipebomblauncher | WeaponClass::StickyBallLauncher => {
-            let begin = weapon.charge_begin_time();
-            let full = weapon.attrib_float(MAX_STICKY_CHARGE, c"stickybomb_charge_rate");
-            begin > 0.0 && (released || localplayer.curtime() - begin >= full)
-        }
-        // Either lit and let go of, or an ordinary shot
-        WeaponClass::Cannon => released || (attacking && localplayer.can_attack()),
-        _ if weapon.clip() == 0 => false,
-        // Loads while attack is held and fires on letting go
-        _ if weapon.attrib_float(0.0, c"auto_fires_full_clip") != 0.0 => localplayer.can_attack(),
-        _ => attacking && localplayer.can_attack(),
-    }
-}
-
-/// Seconds a sticky charges for, before attributes
-const MAX_STICKY_CHARGE: f32 = 4.0;
-
 /// What the indicator shows
 #[derive(Clone, Copy)]
 struct Status {
@@ -236,59 +213,43 @@ struct Status {
     damage_needed: i32,
 }
 
-#[derive(Default)]
-struct State {
-    /// Attack was held on the last command
-    was_attacking: bool,
-    /// None without a weapon that can randomly crit
-    status: Option<Status>,
-}
+/// None without a weapon that can randomly crit
+static STATUS: Mutex<Option<Status>> = Mutex::new(None);
 
-static STATE: Mutex<State> = Mutex::new(State {
-    was_attacking: false,
-    status: None,
-});
-
-fn state() -> std::sync::MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+fn status() -> std::sync::MutexGuard<'static, Option<Status>> {
+    STATUS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Give the command being built a number that rolls the crit we want, once everything that can
 /// make it attack is done
-pub fn run(localplayer: &Player, cmd: &mut UserCmd, config: &Config) {
+pub fn run(localplayer: &Player, cmd: &mut UserCmd, config: &Config, attacks: bool) {
     let config_crits = &config.crits;
-    let was_attacking = {
-        let attacking = cmd.buttons & Buttons::InAttack as i32 != 0;
-        std::mem::replace(&mut state().was_attacking, attacking)
-    };
     let force = Bind::Crit.on(config);
     if !force && !config_crits.melee && !config_crits.avoid && !config_crits.indicator {
-        state().status = None;
+        *status() = None;
         return;
     }
 
-    let weapon = localplayer.active_weapon();
-    let roll = weapon
-        .as_ref()
-        .and_then(|weapon| Some((weapon, Roll::of(localplayer, weapon)?)));
-    state().status = roll
+    let roll = localplayer
+        .active_weapon()
+        .and_then(|weapon| Roll::of(localplayer, &weapon));
+    *status() = roll
         .as_ref()
         .filter(|_| config_crits.indicator)
-        .map(|(_, roll)| Status {
+        .map(|roll| Status {
             available: roll.bucket.available(&roll.shot, MAX_COUNTED_CRITS),
             shots_until: roll.bucket.shots_until(&roll.shot, MAX_COUNTED_SHOTS),
             damage_needed: roll.damage_needed(),
         });
-    let Some((weapon, roll)) = roll else {
+    let Some(roll) = roll else {
         return;
     };
 
-    if cmd.weapon_select != 0
+    if !attacks
         || !hooks::can_renumber()
         || localplayer.is_crit_boosted()
         || (roll.is_melee() && localplayer.next_melee_crits())
         || !roll.rolls_at(localplayer.curtime())
-        || !attacks(localplayer, weapon, cmd, was_attacking)
     {
         return;
     }
@@ -311,7 +272,7 @@ pub fn frame(alive: bool, in_game: bool) {
         observed::reset();
     }
     if !alive {
-        *state() = State::default();
+        *status() = None;
     }
 }
 
@@ -328,7 +289,7 @@ pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
         right_color: None,
     };
     let mut rows = Vec::new();
-    if let Some(status) = state().status {
+    if let Some(status) = *status() {
         rows.push(row("Available", status.available.to_string()));
         if status.available == 0 {
             let shots = status

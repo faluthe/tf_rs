@@ -5,8 +5,8 @@ use nuklear::Nuklear;
 use crate::{
     config::Config,
     features::{
-        binds, crits, menu, notifications, preview, projectile::ProjectileWeapon, shot_feed,
-        spectator_list, theme,
+        attack, binds, crits, menu, notifications, preview, projectile::ProjectileWeapon,
+        shot_feed, spectator_list, theme,
     },
     globals::Globals,
     helpers,
@@ -38,7 +38,11 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     }
 
     shot_feed::frame();
-    crits::frame(localplayer.is_some_and(|p| !p.is_dead()), in_game);
+    let alive = localplayer.is_some_and(|p| !p.is_dead());
+    if !alive {
+        attack::reset();
+    }
+    crits::frame(alive, in_game);
     let (moved, is_spectated) = {
         let config = Config::read();
         let spectators =

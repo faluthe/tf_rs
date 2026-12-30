@@ -1,4 +1,5 @@
 pub mod aimbot;
+pub mod attack;
 pub mod backtrack;
 pub mod binds;
 pub mod blast_jump;
