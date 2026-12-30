@@ -4,9 +4,11 @@
 //!
 //! - Bullets are seeded with the server's clock, see `clock`, or with the command's own seed when
 //!   `sv_usercmd_custom_random_seed` is off.
+//! - Projectiles always use the command's own seed.
 
 mod clock;
 mod hitscan;
+mod projectile;
 
 use std::{
     ffi::CString,
@@ -77,7 +79,14 @@ pub fn run(localplayer: &Player, cmd: &mut UserCmd, config: &Config, attacks: bo
     let Some(weapon) = localplayer.active_weapon() else {
         return false;
     };
-    match correct(localplayer, &weapon, cmd, source) {
+    let corrected = if hitscan::fires_bullets(&weapon) {
+        correct_bullets(localplayer, &weapon, cmd, source)
+    } else if config.no_spread.projectile {
+        projectile::correct(localplayer, &weapon, cmd)
+    } else {
+        None
+    };
+    match corrected {
         Some(angles) => {
             cmd.view_angles = angles;
             true
@@ -86,8 +95,14 @@ pub fn run(localplayer: &Player, cmd: &mut UserCmd, config: &Config, attacks: bo
     }
 }
 
-fn correct(localplayer: &Player, weapon: &Weapon, cmd: &UserCmd, source: Source) -> Option<Vec3> {
-    if !hitscan::fires_bullets(weapon) || !localplayer.can_attack() {
+fn correct_bullets(
+    localplayer: &Player,
+    weapon: &Weapon,
+    cmd: &UserCmd,
+    source: Source,
+) -> Option<Vec3> {
+    // The minigun fires between its shots as far as crits go
+    if !localplayer.can_attack() {
         return None;
     }
     let seed = match source {
@@ -102,11 +117,16 @@ fn correct(localplayer: &Player, weapon: &Weapon, cmd: &UserCmd, source: Source)
 /// Work out what bullets of the command being built will be seeded with, asking the server for its
 /// time when needed
 fn find_source() -> Source {
-    static CUSTOM_SEED: OnceCell<Option<ConVar>> = OnceCell::new();
-    // Not sent to clients, so for a server elsewhere this is what it's set to in our own game
+    static CUSTOM_SEED: OnceCell<ConVar> = OnceCell::new();
+    // Not sent to clients, so for a server elsewhere this is what it's set to in our own game. It
+    // may only turn up once we've hosted one.
     let custom_seed = CUSTOM_SEED
-        .get_or_init(|| Interfaces::cvar().find_var("sv_usercmd_custom_random_seed"))
-        .is_none_or(|c| c.int() != 0);
+        .get_or_try_init(|| {
+            Interfaces::cvar()
+                .find_var("sv_usercmd_custom_random_seed")
+                .ok_or(())
+        })
+        .map_or(true, |c| c.int() != 0);
     if !custom_seed {
         return Source::Command;
     }

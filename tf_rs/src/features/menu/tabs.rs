@@ -368,6 +368,7 @@ fn aimbot() -> Tab {
                 "No spread",
                 vec![
                     toggle("Hitscan", get!(no_spread.hitscan)),
+                    toggle("Projectile", get!(no_spread.projectile)),
                     toggle("Indicator", get!(no_spread.indicator)),
                 ],
             )],

@@ -96,6 +96,8 @@ struct_with_serialize! {
     pub struct NoSpreadConfig {
         /// Aim bullets so they land where we look
         pub hitscan: bool,
+        /// The same for projectiles
+        pub projectile: bool,
         pub indicator: bool,
     }
 }
