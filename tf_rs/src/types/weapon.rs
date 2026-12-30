@@ -117,6 +117,10 @@ impl Weapon {
     offset_get!(fn info: *const u8, 0xF80);
     offset_get!(fn melee_info: *const u8, 0x1098);
 
+    pub fn is_minigun(&self) -> bool {
+        matches!(self.weapon_class(), WeaponClass::Minigun)
+    }
+
     pub fn minigun_firing(&self) -> bool {
         self.minigun_state() == 2
     }
@@ -331,6 +335,7 @@ impl Weapon {
                 | WeaponClass::ShotgunPyro
                 | WeaponClass::Scattergun
                 | WeaponClass::Sniperrifle
+                | WeaponClass::Minigun
                 | WeaponClass::Smg
                 | WeaponClass::SyringegunMedic
                 | WeaponClass::Tranq

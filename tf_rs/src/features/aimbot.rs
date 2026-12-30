@@ -117,9 +117,14 @@ fn aim_hitscan(
     let key_down = Bind::Aim.on(config);
     let attacking = (cmd.buttons & Buttons::InAttack as i32) != 0;
 
-    if wants_aim(&config.aimbot, key_down, attacking) && localplayer.can_attack() {
-        cmd.view_angles = shot.angle;
-        if key_down {
+    if wants_aim(&config.aimbot, key_down, attacking) {
+        let minigun = weapon.is_minigun();
+        let can_attack = localplayer.can_attack();
+        if can_attack && (!minigun || weapon.minigun_firing()) {
+            cmd.view_angles = shot.angle;
+        }
+        // The minigun winds down when attack is let go, so it's held while spinning up too
+        if key_down && (can_attack || minigun) {
             cmd.buttons |= Buttons::InAttack as i32;
         }
     }
