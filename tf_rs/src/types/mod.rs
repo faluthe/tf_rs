@@ -40,7 +40,7 @@ pub use render_context::{RenderContext, StencilFunc, StencilOp, StencilState, Te
 pub use rgba::Color;
 pub use trace_filter::TraceFilter;
 pub use trace_result::TraceResult;
-pub use user_cmd::UserCmd;
+pub use user_cmd::{UserCmd, VerifiedUserCmd};
 pub use vec2::Vec2;
 pub use vec3::Vec3;
 pub use vec3_aligned::Vec3Aligned;

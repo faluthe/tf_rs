@@ -12,6 +12,8 @@ const PAINT_TRAVERSE_INDEX: usize = 42;
 const DRAW_MODEL_EXECUTE_INDEX: usize = 19;
 const FRAME_STAGE_NOTIFY_INDEX: usize = 35;
 const SEND_DATAGRAM_INDEX: usize = 44;
+const INPUT_CREATE_MOVE_INDEX: usize = 3;
+const GET_USER_CMD_INDEX: usize = 8;
 
 pub static H: Lazy<RwLock<Hooks>> = Lazy::new(|| RwLock::new(Hooks::default()));
 
@@ -21,6 +23,7 @@ pub struct Hooks {
     pub client_mode: VmtShadow,
     pub panel: VmtShadow,
     pub model_render: VmtShadow,
+    pub input: VmtShadow,
     /// The net channel is recreated each connection and hooked when one is found
     pub net_chan: VmtShadow,
     /// Hooks of earlier net channels, kept alive as a freed channel may still point at them
@@ -82,6 +85,15 @@ impl Hooks {
         w.client.install().context("Client vtable")?;
         log::debug!("Hooked FrameStageNotify");
 
+        // Only changing command numbers needs these, carry on without
+        match hook_input() {
+            Ok(input) => {
+                w.input = input;
+                log::debug!("Hooked CInput::CreateMove and GetUserCmd");
+            }
+            Err(e) => log::warn!("Command numbers can't be changed: {e:#}"),
+        }
+
         w.poll_event
             .hook("SDL_PollEvent\0", FnSig::PollEvent(hk_poll_event))
             .context("SDL_PollEvent hook")?;
@@ -106,6 +118,7 @@ impl Hooks {
             ("PaintTraverse", w.panel.restore()),
             ("DrawModelExecute", w.model_render.restore()),
             ("FrameStageNotify", w.client.restore()),
+            ("CInput", w.input.restore()),
             ("SDL_PollEvent", w.poll_event.restore()),
             ("SDL_GL_SwapWindow", w.swap_window.restore()),
         ];
@@ -149,6 +162,14 @@ impl Hooks {
         H.read().unwrap().client.original(FRAME_STAGE_NOTIFY_INDEX)
     }
 
+    pub fn input_create_move() -> FnSig {
+        H.read().unwrap().input.original(INPUT_CREATE_MOVE_INDEX)
+    }
+
+    pub fn get_user_cmd() -> FnSig {
+        H.read().unwrap().input.original(GET_USER_CMD_INDEX)
+    }
+
     pub fn send_datagram() -> FnSig {
         H.read().unwrap().net_chan.original(SEND_DATAGRAM_INDEX)
     }
@@ -189,6 +210,21 @@ impl Hooks {
     pub fn swap_window() -> SDLHook {
         H.read().unwrap().swap_window.clone()
     }
+}
+
+fn hook_input() -> anyhow::Result<VmtShadow> {
+    let mut shadow = VmtShadow::new(Interfaces::input().this()).context("CInput vtable")?;
+    shadow
+        .hook(
+            INPUT_CREATE_MOVE_INDEX,
+            FnSig::InputCreateMove(hk_input_create_move),
+        )
+        .context("CInput::CreateMove hook")?;
+    shadow
+        .hook(GET_USER_CMD_INDEX, FnSig::GetUserCmd(hk_get_user_cmd))
+        .context("GetUserCmd hook")?;
+    shadow.install().context("CInput vtable")?;
+    Ok(shadow)
 }
 
 /// Restore the net channel hook, only if that channel is still the live one, an old one was freed
