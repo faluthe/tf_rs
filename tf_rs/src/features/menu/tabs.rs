@@ -5,9 +5,14 @@ use nuklear::{Font, Icon, kit::metrics::ROW_H};
 use super::{model::*, rows};
 use crate::{
     config::Config,
-    features::{binds::Bind, fake_ping, glow, movement::AUTOSTRAFE_OFF, theme},
+    features::{binds::Bind, fake_ping, glow, movement::AUTOSTRAFE_OFF, no_spread, theme},
     player_db,
 };
+
+/// Whether there's a server clock for the no spread card to show
+fn clock_known(config: &Config) -> bool {
+    config.no_spread.hitscan && no_spread::status().is_some() && no_spread::server_clock().is_some()
+}
 
 fn category(i: usize) -> String {
     player_db::get_names()[i].clone()
@@ -368,8 +373,22 @@ fn aimbot() -> Tab {
                 "No spread",
                 vec![
                     toggle("Hitscan", get!(no_spread.hitscan)),
+                    info("Status", || {
+                        no_spread::status().unwrap_or_default().to_string()
+                    })
+                    .dep(test!(no_spread.hitscan))
+                    .show(|c| c.no_spread.hitscan && no_spread::status().is_some()),
+                    info("Uptime", || {
+                        no_spread::server_clock().map_or_else(String::new, |(uptime, _)| uptime)
+                    })
+                    .dep(test!(no_spread.hitscan))
+                    .show(clock_known),
+                    info("Step", || {
+                        no_spread::server_clock().map_or_else(String::new, |(_, step)| step)
+                    })
+                    .dep(test!(no_spread.hitscan))
+                    .show(clock_known),
                     toggle("Projectile", get!(no_spread.projectile)),
-                    toggle("Indicator", get!(no_spread.indicator)),
                 ],
             )],
         )],

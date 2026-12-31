@@ -15,12 +15,10 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-use nuklear::Nuklear;
 use once_cell::sync::OnceCell;
 
 use crate::{
     config::Config,
-    features::overlay::{self, Grab, Row},
     helpers::{plat_time, rng},
     interfaces::Interfaces,
     types::{ConVar, Player, UserCmd, Vec3, Weapon, bf_read, vec3::normalize_angle},
@@ -181,34 +179,26 @@ fn steady(view: Vec3, target: Vec3, fired: impl Fn(Vec3) -> Vec3) -> Option<Vec3
     (fired(angles).fov_to(&target) < MAX_ERROR).then_some(angles)
 }
 
-static GRAB: Grab = Grab::new();
-
-/// Draw whether bullets can be corrected, from SwapWindow. Returns where it was dragged to.
-pub fn draw(nk: &Nuklear, config: &Config) -> Option<(f32, f32)> {
-    if !config.no_spread.hitscan || !config.no_spread.indicator {
+/// Whether bullets can be corrected, none outside of a game
+pub fn status() -> Option<&'static str> {
+    if !Interfaces::engine_client().is_in_game() {
         return None;
     }
-    let (side, time) = match state().source {
-        Source::Unknown => ("Syncing", None),
-        Source::Command => ("Synced", None),
-        Source::Local(time) => ("Synced", Some(time)),
-        Source::Remote(time) if clock::guessable(time) => ("Synced", Some(time)),
-        Source::Remote(time) => ("Step too low", Some(time)),
-    };
-    let row = |left: &str, right: String| Row {
-        left: left.to_string(),
-        right,
-        right_color: None,
-    };
-    let rows = match time {
-        Some(time) => vec![
-            row("Uptime", uptime(time)),
-            row("Step", format!("{:.3} ms", clock::step(time))),
-        ],
-        None => vec![],
-    };
-    let pos = (config.layout.no_spread_x, config.layout.no_spread_y);
-    overlay::list(nk, &GRAB, "No spread", side, pos, &rows)
+    Some(match state().source {
+        Source::Unknown => "Syncing",
+        Source::Remote(time) if !clock::guessable(time) => "Step too low",
+        Source::Command | Source::Local(_) | Source::Remote(_) => "Synced",
+    })
+}
+
+/// How long the server's been up and how long a seed lasts on it, none until its clock is known
+pub fn server_clock() -> Option<(String, String)> {
+    match state().source {
+        Source::Local(time) | Source::Remote(time) => {
+            Some((uptime(time), format!("{:.3} ms", clock::step(time))))
+        }
+        Source::Unknown | Source::Command => None,
+    }
 }
 
 fn uptime(seconds: f64) -> String {
