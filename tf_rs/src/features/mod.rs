@@ -1,8 +1,10 @@
 pub mod aimbot;
+pub mod attack;
 pub mod backtrack;
 pub mod binds;
 pub mod blast_jump;
 pub mod chams;
+pub mod crits;
 pub mod engine_prediction;
 pub mod esp;
 pub mod fake_ping;
@@ -12,6 +14,7 @@ pub mod melee;
 pub mod menu;
 pub mod movement;
 pub mod movesim;
+pub mod no_spread;
 pub mod notifications;
 pub mod overlay;
 pub mod pickups;

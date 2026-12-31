@@ -16,6 +16,10 @@ impl Prediction {
         Prediction { this }
     }
 
+    pub fn this(&self) -> *mut c_void {
+        self.this
+    }
+
     fn flag(&self, offset: usize) -> *mut bool {
         unsafe { (self.this as *mut u8).add(offset) as *mut bool }
     }

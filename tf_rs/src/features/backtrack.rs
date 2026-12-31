@@ -67,6 +67,9 @@ use crate::{
 
 /// How far the server allows the rewound tick to be from the one it expects
 const WINDOW: f32 = 0.2;
+/// How far we let it be. Our guess of the tick the server expects can be a tick or two off, and
+/// past the window it rewinds to where the model is drawn instead, missing the record aimed at.
+const SAFE_WINDOW: f32 = WINDOW - 0.03;
 
 struct Cvars {
     updaterate: Option<ConVar>,
@@ -172,7 +175,9 @@ impl Timing {
     /// Whether the record will still be usable for a command run `lead` seconds from now
     fn usable_in(&self, sim_time: f32, lead: f32) -> bool {
         let age = self.age(sim_time) + lead;
-        (self.correct - age).abs() < WINDOW && age <= self.max_age && sim_time <= self.render_time
+        (self.correct - age).abs() < SAFE_WINDOW
+            && age <= self.max_age
+            && sim_time <= self.render_time
     }
 }
 

@@ -126,6 +126,8 @@ pub enum Kind {
     ChamsTarget {
         target: Get<ChamsTargetConfig>,
     },
+    /// Text that can't be changed
+    Info(fn() -> String),
     /// Drawn by its own code
     Custom(Custom),
 }
@@ -260,6 +262,15 @@ pub fn chams(label: &'static str, group: Get<ChamsGroupConfig>) -> Row {
             group,
             first_person: false,
         },
+        dep: None,
+        show: None,
+    }
+}
+
+pub fn info(label: &'static str, value: fn() -> String) -> Row {
+    Row {
+        label: Label::Static(label),
+        kind: Kind::Info(value),
         dep: None,
         show: None,
     }

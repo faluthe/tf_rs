@@ -26,6 +26,7 @@ pub struct Interfaces {
     pub game_movement: GameMovement,
     pub prediction: Prediction,
     pub move_helper: MoveHelper,
+    pub input: Input,
     pub mdl_cache: MdlCache,
     pub studio_render: StudioRender,
     pub game_events: GameEvents,
@@ -57,6 +58,7 @@ impl Default for Interfaces {
             game_movement: GameMovement::default(),
             prediction: Prediction::default(),
             move_helper: MoveHelper::default(),
+            input: Input::default(),
             mdl_cache: MdlCache::default(),
             studio_render: StudioRender::default(),
             game_events: GameEvents::default(),
@@ -129,6 +131,8 @@ impl Interfaces {
                 MoveHelper::default()
             }
         };
+        // Only changing command numbers needs it, hooking it reports that it's missing
+        w.input = Input::find().unwrap_or_default();
 
         /*
          * https://github.com/OthmanAba/TeamFortress2/blob/1b81dded673d49adebf4d0958e52236ecc28a956/tf2_src/game/client/cdll_client_int.cpp#L1255
@@ -243,6 +247,10 @@ impl Interfaces {
 
     pub fn move_helper() -> MoveHelper {
         I.read().unwrap().move_helper.clone()
+    }
+
+    pub fn input() -> Input {
+        I.read().unwrap().input.clone()
     }
 
     pub fn mdl_cache() -> MdlCache {

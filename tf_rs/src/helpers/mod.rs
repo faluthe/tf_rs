@@ -11,6 +11,8 @@ use crate::{
 
 pub mod macros;
 pub mod module;
+pub mod plat_time;
+pub mod rng;
 pub mod view;
 
 /// Index and player of each enemy of `localplayer` that's alive and not dormant, leaving out

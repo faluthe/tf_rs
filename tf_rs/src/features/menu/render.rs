@@ -256,6 +256,17 @@ fn draw_row(nk: &Nuklear, row: &Row, r: Rect, config: &mut Config, ui: &mut Ui) 
             s.right(MATERIAL_W);
             nk.text(s.rest(), &label, TextFont::Body, p.text, Align::Left);
         }
+        Kind::Info(value) => {
+            let text = value();
+            nk.text(
+                s.right(SELECT_W),
+                &text,
+                TextFont::Small,
+                p.text_dim,
+                Align::Right,
+            );
+            nk.text(s.rest(), &label, TextFont::Body, p.text, Align::Left);
+        }
         Kind::Custom(c) => (c.draw)(nk, config, r, ui),
     }
 }

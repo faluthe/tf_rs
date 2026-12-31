@@ -36,6 +36,11 @@ pub use calibrate::observe as observe_targets;
 pub use tracking::{forget_projectiles, our_projectiles};
 pub use weapon::{ProjectileWeapon, is_projectile_weapon};
 
+/// Speeds the held weapon's projectile leaves with, along the view and up from it
+pub fn launch_speeds(localplayer: &Player, weapon: &Weapon) -> Option<(f32, f32)> {
+    weapon_info(localplayer, weapon).map(|info| (info.speed, info.up_speed))
+}
+
 /// Seconds of flight drawn along the view, enough to cross any map
 const VIEW_PATH_TIME: f32 = 3.0;
 /// Ticks per target splash is looked for, from the first one the projectile could make it by

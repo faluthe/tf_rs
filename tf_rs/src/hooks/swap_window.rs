@@ -5,8 +5,8 @@ use nuklear::Nuklear;
 use crate::{
     config::Config,
     features::{
-        binds, menu, notifications, preview, projectile::ProjectileWeapon, shot_feed,
-        spectator_list, theme,
+        attack, binds, crits, menu, no_spread, notifications, preview,
+        projectile::ProjectileWeapon, shot_feed, spectator_list, theme,
     },
     globals::Globals,
     helpers,
@@ -38,6 +38,12 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
     }
 
     shot_feed::frame();
+    let alive = localplayer.is_some_and(|p| !p.is_dead());
+    if !alive {
+        attack::reset();
+    }
+    crits::frame(alive, in_game);
+    no_spread::frame(in_game);
     let (moved, is_spectated) = {
         let config = Config::read();
         let spectators =
@@ -46,6 +52,7 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
             notifications::draw(&nuklear, &config),
             in_game.then(|| binds::draw(&nuklear, &config)).flatten(),
             spectators.and_then(|(_, moved)| moved),
+            in_game.then(|| crits::draw(&nuklear, &config)).flatten(),
         ];
         (moved, spectators.map(|(is_spectated, _)| is_spectated))
     };
@@ -58,6 +65,7 @@ pub extern "C" fn hk_swap_window(window: *mut c_void) -> i32 {
             (&mut layout.notifications_x, &mut layout.notifications_y),
             (&mut layout.binds_x, &mut layout.binds_y),
             (&mut layout.spectators_x, &mut layout.spectators_y),
+            (&mut layout.crits_x, &mut layout.crits_y),
         ];
         for ((x, y), moved) in fields.into_iter().zip(moved) {
             if let Some((nx, ny)) = moved {

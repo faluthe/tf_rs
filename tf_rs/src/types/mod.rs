@@ -1,4 +1,5 @@
 pub mod bbox;
+pub mod bf_read;
 pub mod convar;
 pub mod datamap;
 pub mod entity;
@@ -23,6 +24,7 @@ pub mod view_setup;
 pub mod weapon;
 
 pub use bbox::BBox;
+pub use bf_read::BfRead;
 pub use convar::ConVar;
 pub use entity::ClassId;
 pub use entity::Entity;
@@ -40,9 +42,9 @@ pub use render_context::{RenderContext, StencilFunc, StencilOp, StencilState, Te
 pub use rgba::Color;
 pub use trace_filter::TraceFilter;
 pub use trace_result::TraceResult;
-pub use user_cmd::UserCmd;
+pub use user_cmd::{UserCmd, VerifiedUserCmd};
 pub use vec2::Vec2;
 pub use vec3::Vec3;
 pub use vec3_aligned::Vec3Aligned;
 pub use view_setup::ViewSetup;
-pub use weapon::Weapon;
+pub use weapon::{CritState, Weapon, WeaponClass};
